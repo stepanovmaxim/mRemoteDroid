@@ -366,7 +366,6 @@ public class SessionView extends View
 	//   double tap           double click
 	//   touch and hold       right click, sent as soon as the hold is recognised
 	//   tap, then hold+move  left-button drag
-	//   two-finger tap       right click (SessionDoubleGestureListener)
 	// Direct mode clicks where the finger is (a hold clicks at the hold point) and lets
 	// a plain one-finger move pan the zoomed desktop. Pointer mode works like a
 	// touchpad: a move anywhere on the screen moves the pointer and clicks land at it.
@@ -730,19 +729,8 @@ public class SessionView extends View
 
 		public boolean onDoubleTouchSingleTap(MotionEvent e)
 		{
-			// two-finger tap: right click (at the pointer in pointer mode, otherwise
-			// between the fingers)
-			if (pointerMode)
-			{
-				sessionViewListener.onSessionViewPointerButton(true, true);
-				sessionViewListener.onSessionViewPointerButton(true, false);
-				return true;
-			}
-			MotionEvent mappedEvent = mapDoubleTouchEvent(e);
-			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-			                                            (int)mappedEvent.getY(), true);
-			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-			                                            (int)mappedEvent.getY(), false);
+			// two-finger tap does nothing: touch and hold is the only right click
+			// (as in Microsoft's client), so the two never get mixed up
 			return true;
 		}
 	}

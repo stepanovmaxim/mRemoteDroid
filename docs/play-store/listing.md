@@ -20,7 +20,7 @@ FEATURES
 • Folder tree of connections, search by name, host or user, sorting
 • Built-in RDP client (FreeRDP): no other app needed
 • Several sessions at the same time, each in its own window in Recents; open sessions are marked in the list
-• Touch control: tap to click, double tap, drag, two-finger scroll and right click, optional mouse pointer
+• Touch control: tap to click, double tap, drag, two-finger scroll, touch and hold for right click, optional mouse pointer
 • Keyboard with Unicode input (any language, independent of the server keyboard layout), Esc/Ctrl/Alt/Win and function keys
 • Automatic screen rotation inside the session, even when system rotation is locked
 • Sessions stay connected with the screen off
@@ -51,7 +51,7 @@ mRemoteDroid — менеджер подключений к удалённому
 • Дерево папок и подключений, поиск по имени, адресу или пользователю, сортировка
 • Встроенный RDP-клиент (FreeRDP): другие приложения не нужны
 • Несколько сеансов одновременно, каждый в своём окне в «Недавних»; открытые сеансы отмечены в списке
-• Управление касаниями: тап — клик, двойной тап, перетаскивание, прокрутка и правый клик двумя пальцами, режим курсора мыши
+• Управление касаниями: тап — клик, двойной тап, перетаскивание, прокрутка двумя пальцами, правый клик удержанием, режим курсора мыши
 • Клавиатура с Unicode-вводом (любой язык независимо от раскладки на сервере), Esc/Ctrl/Alt/Win и функциональные клавиши
 • Автоповорот экрана внутри сеанса, даже если системный автоповорот выключен
 • Сеансы не рвутся при выключенном экране
@@ -82,7 +82,7 @@ FUNKTIONEN
 • Ordnerbaum für Verbindungen, Suche nach Name, Host oder Benutzer, Sortierung
 • Integrierter RDP-Client (FreeRDP): keine weitere App nötig
 • Mehrere Sitzungen gleichzeitig, jede in einem eigenen Fenster in den letzten Apps; offene Sitzungen sind in der Liste markiert
-• Touch-Steuerung: Tippen zum Klicken, Doppeltippen, Ziehen, Scrollen und Rechtsklick mit zwei Fingern, optionaler Mauszeiger
+• Touch-Steuerung: Tippen zum Klicken, Doppeltippen, Ziehen, Scrollen mit zwei Fingern, Rechtsklick durch langes Drücken, optionaler Mauszeiger
 • Tastatur mit Unicode-Eingabe (jede Sprache, unabhängig vom Tastaturlayout des Servers), Esc/Strg/Alt/Win und Funktionstasten
 • Automatische Bildschirmdrehung in der Sitzung, auch wenn die Systemdrehung gesperrt ist
 • Sitzungen bleiben bei ausgeschaltetem Bildschirm verbunden
@@ -113,7 +113,7 @@ FUNCIONES
 • Árbol de carpetas y conexiones, búsqueda por nombre, host o usuario, ordenación
 • Cliente RDP integrado (FreeRDP): no necesitas otra aplicación
 • Varias sesiones a la vez, cada una en su propia ventana de Recientes; las sesiones abiertas se marcan en la lista
-• Control táctil: toca para hacer clic, doble toque, arrastrar, desplazamiento y clic derecho con dos dedos, puntero de ratón opcional
+• Control táctil: toca para hacer clic, doble toque, arrastrar, desplazamiento con dos dedos, clic derecho manteniendo pulsado, puntero de ratón opcional
 • Teclado con entrada Unicode (cualquier idioma, sin depender de la distribución del teclado del servidor), Esc/Ctrl/Alt/Win y teclas de función
 • Rotación automática de la pantalla dentro de la sesión, incluso con la rotación del sistema bloqueada
 • Las sesiones siguen conectadas con la pantalla apagada
@@ -144,7 +144,7 @@ FONCTIONNALITÉS
 • Arborescence de dossiers et de connexions, recherche par nom, hôte ou utilisateur, tri
 • Client RDP intégré (FreeRDP) : aucune autre application nécessaire
 • Plusieurs sessions simultanées, chacune dans sa propre fenêtre dans les applications récentes ; les sessions ouvertes sont signalées dans la liste
-• Commande tactile : toucher pour cliquer, double toucher, glisser, défilement et clic droit à deux doigts, pointeur de souris facultatif
+• Commande tactile : toucher pour cliquer, double toucher, glisser, défilement à deux doigts, clic droit par appui long, pointeur de souris facultatif
 • Clavier avec saisie Unicode (toute langue, indépendamment de la disposition du clavier du serveur), Échap/Ctrl/Alt/Win et touches de fonction
 • Rotation automatique de l'écran dans la session, même si la rotation du système est verrouillée
 • Les sessions restent connectées écran éteint
@@ -175,7 +175,7 @@ FUNZIONI
 • Albero di cartelle e connessioni, ricerca per nome, host o utente, ordinamento
 • Client RDP integrato (FreeRDP): non serve nessun'altra app
 • Più sessioni contemporanee, ognuna nella propria finestra tra le app recenti; le sessioni aperte sono evidenziate nell'elenco
-• Controllo touch: tocco per clic, doppio tocco, trascinamento, scorrimento e clic destro con due dita, puntatore del mouse facoltativo
+• Controllo touch: tocco per clic, doppio tocco, trascinamento, scorrimento con due dita, clic destro tenendo premuto, puntatore del mouse facoltativo
 • Tastiera con input Unicode (qualsiasi lingua, indipendentemente dal layout della tastiera del server), Esc/Ctrl/Alt/Win e tasti funzione
 • Rotazione automatica dello schermo nella sessione, anche con la rotazione di sistema bloccata
 • Le sessioni restano connesse a schermo spento
@@ -206,7 +206,7 @@ mRemoteDroid 是一款远程桌面连接管理器，适合需要管理大量 Win
 • 连接文件夹树，可按名称、主机或用户搜索，支持排序
 • 内置 RDP 客户端 (FreeRDP)：无需其他应用
 • 可同时打开多个会话，每个会话在“最近使用的应用”中都有独立窗口；列表中会标记已打开的会话
-• 触控操作：点按即单击，双击，拖动，双指滚动和右键单击，可选鼠标指针
+• 触控操作：点按即单击，双击，拖动，双指滚动，长按右键单击，可选鼠标指针
 • 支持 Unicode 输入的键盘（任意语言，与服务器的键盘布局无关），Esc/Ctrl/Alt/Win 和功能键
 • 会话内自动旋转屏幕，即使系统已锁定屏幕方向
 • 屏幕关闭时会话保持连接
