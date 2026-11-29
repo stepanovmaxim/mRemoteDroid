@@ -96,7 +96,13 @@ public class SessionView extends View
 	private void initSessionView(Context context)
 	{
 		invalidRegions = new Stack<>();
-		gestureDetector = new GestureDetector(context, new SessionGestureListener(), null, true);
+		sessionGestureListener = new SessionGestureListener();
+		gestureDetector = new GestureDetector(context, sessionGestureListener, null, true);
+		// a held finger means "right click" (or a drag once it moves), so use the system
+		// long-press delay instead of the detector's 100 ms default
+		gestureDetector.setLongPressTimeout(ViewConfiguration.getLongPressTimeout());
+		int dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+		dragSlopSquare = dragSlop * dragSlop;
 		doubleGestureDetector =
 		    new DoubleGestureDetector(context, null, new SessionDoubleGestureListener());
 
@@ -331,6 +337,9 @@ public class SessionView extends View
 
 	@Override public boolean onTouchEvent(MotionEvent event)
 	{
+		int action = event.getActionMasked();
+		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL)
+			sessionGestureListener.abortHold(event);
 		boolean res = gestureDetector.onTouchEvent(event);
 		res |= doubleGestureDetector.onTouchEvent(event);
 		return res;
@@ -381,9 +390,17 @@ public class SessionView extends View
 		return new Point(x, y);
 	}
 
+	private int dragSlopSquare;
+	private SessionGestureListener sessionGestureListener;
+
 	private class SessionGestureListener extends GestureDetector.SimpleOnGestureListener
 	{
+		// Touch and hold: releasing without moving sends a right click; moving turns the
+		// hold into a left-button drag that starts where the finger was held.
 		boolean longPressInProgress = false;
+		boolean dragging = false;
+		float holdX, holdY;          // raw view coordinates of the hold
+		int holdMappedX, holdMappedY; // session coordinates of the hold
 
 		public boolean onDown(MotionEvent e)
 		{
@@ -399,18 +416,54 @@ public class SessionView extends View
 		public void onLongPress(MotionEvent e)
 		{
 			MotionEvent mappedEvent = mapTouchEvent(e);
-			sessionViewListener.onSessionViewBeginTouch();
-			sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-			                                           (int)mappedEvent.getY(), true);
+			holdX = e.getX();
+			holdY = e.getY();
+			holdMappedX = (int)mappedEvent.getX();
+			holdMappedY = (int)mappedEvent.getY();
+			mappedEvent.recycle();
 			longPressInProgress = true;
+			dragging = false;
+			// keep the scroll view from panning while the finger is held
+			sessionViewListener.onSessionViewBeginTouch();
+			performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+		}
+
+		// a second finger or a cancelled gesture ends a hold without a right click and
+		// releases the button of a drag in progress
+		void abortHold(MotionEvent e)
+		{
+			if (!longPressInProgress)
+				return;
+			longPressInProgress = false;
+			if (dragging)
+			{
+				MotionEvent mappedEvent = mapTouchEvent(e);
+				sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
+				                                           (int)mappedEvent.getY(), false);
+				mappedEvent.recycle();
+			}
+			dragging = false;
 		}
 
 		public void onLongPressUp(MotionEvent e)
 		{
-			MotionEvent mappedEvent = mapTouchEvent(e);
-			sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-			                                           (int)mappedEvent.getY(), false);
+			if (!longPressInProgress)
+				return;
 			longPressInProgress = false;
+			sessionViewListener.onSessionViewBeginTouch();
+			if (dragging)
+			{
+				MotionEvent mappedEvent = mapTouchEvent(e);
+				sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
+				                                           (int)mappedEvent.getY(), false);
+				mappedEvent.recycle();
+			}
+			else
+			{
+				sessionViewListener.onSessionViewRightTouch(holdMappedX, holdMappedY, true);
+				sessionViewListener.onSessionViewRightTouch(holdMappedX, holdMappedY, false);
+			}
+			dragging = false;
 			sessionViewListener.onSessionViewEndTouch();
 		}
 
@@ -418,9 +471,20 @@ public class SessionView extends View
 		{
 			if (longPressInProgress)
 			{
+				if (!dragging)
+				{
+					float dx = e2.getX() - holdX;
+					float dy = e2.getY() - holdY;
+					if (dx * dx + dy * dy <= dragSlopSquare)
+						return true; // finger jitter while holding
+					dragging = true;
+					sessionViewListener.onSessionViewBeginTouch();
+					sessionViewListener.onSessionViewLeftTouch(holdMappedX, holdMappedY, true);
+				}
 				MotionEvent mappedEvent = mapTouchEvent(e2);
 				sessionViewListener.onSessionViewMove((int)mappedEvent.getX(),
 				                                      (int)mappedEvent.getY());
+				mappedEvent.recycle();
 				return true;
 			}
 
@@ -459,10 +523,6 @@ public class SessionView extends View
 					                                            (int)mappedEvent.getY(), true);
 					sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
 					                                            (int)mappedEvent.getY(), false);
-					sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-					                                           (int)mappedEvent.getY(), true);
-					sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-					                                           (int)mappedEvent.getY(), false);
 					break;
 			}
 			sessionViewListener.onSessionViewEndTouch();
@@ -514,7 +574,7 @@ public class SessionView extends View
 
 		public boolean onDoubleTouchSingleTap(MotionEvent e)
 		{
-			// send single click
+			// two-finger tap: right click between the fingers
 			MotionEvent mappedEvent = mapDoubleTouchEvent(e);
 			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
 			                                            (int)mappedEvent.getY(), true);

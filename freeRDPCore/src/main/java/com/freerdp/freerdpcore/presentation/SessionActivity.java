@@ -247,7 +247,6 @@ public class SessionActivity extends AppCompatActivity
 	private View sessionMenuButton;
 	private PopupWindow sessionMenuPopup;
 	private static final float FAB_IDLE_ALPHA = 0.55f;
-	private boolean toggleMouseButtons = false;
 
 	private LibFreeRDPBroadcastReceiver libFreeRDPBroadcastReceiver;
 	private ScrollView2D scrollView;
@@ -510,8 +509,6 @@ public class SessionActivity extends AppCompatActivity
 				zoomControls.setIsZoomInEnabled(true);
 			}
 		});
-
-		toggleMouseButtons = false;
 
 		createDialogs();
 
@@ -1466,9 +1463,8 @@ public class SessionActivity extends AppCompatActivity
 			}
 			else
 			{
+				// the cursor tip reaches every screen edge, so no extra padding is needed
 				touchPointerView.setVisibility(View.VISIBLE);
-				sessionView.setTouchPointerPadding(touchPointerView.getPointerWidth(),
-				                                   touchPointerView.getPointerHeight());
 			}
 		}
 		else if (itemId == R.id.session_sys_keyboard)
@@ -1916,17 +1912,16 @@ public class SessionActivity extends AppCompatActivity
 			cancelDelayedMoveEvent();
 
 		LibFreeRDP.sendCursorEvent(session.getInstance(), x, y,
-		                           toggleMouseButtons ? Mouse.getRightButtonEvent(this, down)
-		                                              : Mouse.getLeftButtonEvent(this, down));
-
-		if (!down)
-			toggleMouseButtons = false;
+		                           Mouse.getLeftButtonEvent(this, down));
 	}
 
-	public void onSessionViewRightTouch(int x, int y, boolean down)
+	@Override public void onSessionViewRightTouch(int x, int y, boolean down)
 	{
 		if (!down)
-			toggleMouseButtons = !toggleMouseButtons;
+			cancelDelayedMoveEvent();
+
+		LibFreeRDP.sendCursorEvent(session.getInstance(), x, y,
+		                           Mouse.getRightButtonEvent(this, down));
 	}
 
 	@Override public void onSessionViewMove(int x, int y)
@@ -2150,16 +2145,18 @@ public class SessionActivity extends AppCompatActivity
 				{
 					int scrollX = 0;
 					int scrollY = 0;
-					float[] pointerPos = touchPointerView.getPointerPosition();
+					// scroll while the cursor tip rests on an edge of the view
+					float[] tip = touchPointerView.getTipPosition();
+					final int edge = 2;
 
-					if (pointerPos[0] > (screen_width - touchPointerView.getPointerWidth()))
+					if (tip[0] >= touchPointerView.getWidth() - edge)
 						scrollX = SCROLLING_DISTANCE;
-					else if (pointerPos[0] < 0)
+					else if (tip[0] <= edge)
 						scrollX = -SCROLLING_DISTANCE;
 
-					if (pointerPos[1] > (screen_height - touchPointerView.getPointerHeight()))
+					if (tip[1] >= touchPointerView.getHeight() - edge)
 						scrollY = SCROLLING_DISTANCE;
-					else if (pointerPos[1] < 0)
+					else if (tip[1] <= edge)
 						scrollY = -SCROLLING_DISTANCE;
 
 					scrollView.scrollBy(scrollX, scrollY);
