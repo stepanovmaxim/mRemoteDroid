@@ -21,7 +21,7 @@ import kotlin.math.abs
  * Shows the remote framebuffer and turns touches into mouse events:
  * tap = click, double tap = double click, touch and hold = right click,
  * touch, hold and move = drag,
- * two-finger tap = right click, two-finger drag = wheel, pinch = zoom,
+ * two-finger drag = wheel (a two-finger tap does nothing), pinch = zoom,
  * one-finger drag = pan the zoomed desktop.
  */
 class VncView(context: Context) : View(context) {
@@ -49,8 +49,6 @@ class VncView(context: Context) : View(context) {
     private var holdY = 0f
     private val dragSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var multiTouch = false
-    private var twoFingerStart = 0L
-    private var twoFingerMoved = false
     private var lastTwoFingerY = 0f
     private var wheelRemainder = 0f
 
@@ -149,7 +147,6 @@ class VncView(context: Context) : View(context) {
             // keep the point under the fingers in place
             offsetX = detector.focusX - (detector.focusX - offsetX) * s / old
             offsetY = detector.focusY - (detector.focusY - offsetY) * s / old
-            if (abs(detector.scaleFactor - 1f) > 0.01f) twoFingerMoved = true
             invalidate()
             return true
         }
@@ -161,8 +158,6 @@ class VncView(context: Context) : View(context) {
             MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2) {
                 multiTouch = true
                 if (!dragging) holding = false // a second finger cancels the right click
-                twoFingerStart = event.eventTime
-                twoFingerMoved = false
                 lastTwoFingerY = (event.getY(0) + event.getY(1)) / 2
                 wheelRemainder = 0f
             }
@@ -181,7 +176,6 @@ class VncView(context: Context) : View(context) {
                     lastTwoFingerY = y
                     val step = 40 * resources.displayMetrics.density
                     while (abs(wheelRemainder) >= step) {
-                        twoFingerMoved = true
                         val button = if (wheelRemainder > 0) BUTTON_WHEEL_UP else BUTTON_WHEEL_DOWN
                         val cx = remoteX((event.getX(0) + event.getX(1)) / 2)
                         val cy = remoteY(y)
@@ -189,16 +183,6 @@ class VncView(context: Context) : View(context) {
                         listener?.onPointer(cx, cy, 0)
                         wheelRemainder -= if (wheelRemainder > 0) step else -step
                     }
-                }
-            }
-            MotionEvent.ACTION_POINTER_UP -> if (event.pointerCount == 2 && multiTouch) {
-                val quick = event.eventTime - twoFingerStart < TWO_FINGER_TAP_MS
-                if (quick && !twoFingerMoved) {
-                    val i = if (event.actionIndex == 0) 1 else 0
-                    val x = remoteX(event.getX(i))
-                    val y = remoteY(event.getY(i))
-                    listener?.onPointer(x, y, BUTTON_RIGHT)
-                    listener?.onPointer(x, y, 0)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -305,7 +289,6 @@ class VncView(context: Context) : View(context) {
         const val BUTTON_RIGHT = 4
         const val BUTTON_WHEEL_UP = 8
         const val BUTTON_WHEEL_DOWN = 16
-        private const val TWO_FINGER_TAP_MS = 300L
         private val MODIFIERS = setOf(Keysyms.CONTROL_L, Keysyms.ALT_L, Keysyms.SHIFT_L, Keysyms.SUPER_L)
     }
 }

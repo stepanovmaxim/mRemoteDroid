@@ -47,7 +47,7 @@ public class SessionView extends View
 	public static final float MIN_SCALE_FACTOR = 1.0f;
 	private static final String TAG = "SessionView";
 	private static final float SCALE_FACTOR_DELTA = 0.0001f;
-	private static final float TOUCH_SCROLL_DELTA = 10.0f;
+	private static final float WHEEL_STEP_DP = 40f; // finger travel per wheel notch
 	private int width;
 	private int height;
 	private BitmapDrawable surface;
@@ -369,7 +369,8 @@ public class SessionView extends View
 
 		void onSessionViewMove(int x, int y);
 
-		void onSessionViewScroll(boolean down);
+		/** One wheel notch at session position (x, y); down = towards the user. */
+		void onSessionViewScroll(int x, int y, boolean down);
 
 		/** Mouse pointer mode: the finger moved the pointer by (dx, dy) screen pixels. */
 		void onSessionViewPointerMove(float dx, float dy);
@@ -902,38 +903,31 @@ public class SessionView extends View
 
 		public boolean onDoubleTouchScroll(MotionEvent e1, MotionEvent e2)
 		{
-			// calc if user scrolled up or down (or if any scrolling happened at all)
-			float deltaY = e2.getY() - prevEvent.getY();
-			if (deltaY > TOUCH_SCROLL_DELTA)
-			{
-				sessionViewListener.onSessionViewScroll(true);
-				prevEvent.recycle();
-				prevEvent = MotionEvent.obtain(e2);
-			}
-			else if (deltaY < -TOUCH_SCROLL_DELTA)
-			{
-				sessionViewListener.onSessionViewScroll(false);
-				prevEvent.recycle();
-				prevEvent = MotionEvent.obtain(e2);
-			}
+			// two-finger drag = mouse wheel. The content follows the fingers (as in
+			// Microsoft's client): fingers down = wheel up. The wheel turns where the
+			// fingers are, or at the pointer in pointer mode.
+			if (prevEvent == null || e2.getPointerCount() < 2 || prevEvent.getPointerCount() < 2)
+				return true;
+			float y = (e2.getY(0) + e2.getY(1)) / 2;
+			float prevY = (prevEvent.getY(0) + prevEvent.getY(1)) / 2;
+			float step = WHEEL_STEP_DP * density;
+			float deltaY = y - prevY;
+			if (Math.abs(deltaY) < step)
+				return true;
+			MotionEvent mapped = mapDoubleTouchEvent(e2);
+			int notches = (int)(Math.abs(deltaY) / step);
+			for (int i = 0; i < notches; i++)
+				sessionViewListener.onSessionViewScroll((int)mapped.getX(), (int)mapped.getY(),
+				                                        deltaY < 0);
+			mapped.recycle();
+			prevEvent.recycle();
+			prevEvent = MotionEvent.obtain(e2);
 			return true;
 		}
 
 		public boolean onDoubleTouchSingleTap(MotionEvent e)
 		{
-			// two-finger tap: right click (at the pointer in pointer mode, otherwise
-			// between the fingers)
-			if (pointerMode)
-			{
-				sessionViewListener.onSessionViewPointerButton(true, true);
-				sessionViewListener.onSessionViewPointerButton(true, false);
-				return true;
-			}
-			MotionEvent mappedEvent = mapDoubleTouchEvent(e);
-			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-			                                            (int)mappedEvent.getY(), true);
-			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-			                                            (int)mappedEvent.getY(), false);
+			// two fingers are the mouse wheel only; a two-finger tap does nothing
 			return true;
 		}
 	}

@@ -1919,9 +1919,18 @@ public class SessionActivity extends AppCompatActivity
 		sendDelayedMoveEvent(x, y);
 	}
 
-	@Override public void onSessionViewScroll(boolean down)
+	@Override public void onSessionViewScroll(int x, int y, boolean down)
 	{
-		LibFreeRDP.sendCursorEvent(session.getInstance(), 0, 0, Mouse.getScrollEvent(this, down));
+		// Windows turns the wheel under its own cursor and ignores the wheel event's
+		// position, so first move the cursor to where the fingers are (or the pointer)
+		if (touchPointerView.getVisibility() == View.VISIBLE)
+		{
+			Point p = pointerSessionPosition();
+			x = p.x;
+			y = p.y;
+		}
+		LibFreeRDP.sendCursorEvent(session.getInstance(), x, y, Mouse.getMoveEvent());
+		LibFreeRDP.sendCursorEvent(session.getInstance(), x, y, Mouse.getScrollEvent(this, down));
 	}
 
 	@Override public void onSessionViewText(CharSequence text)
@@ -2041,17 +2050,14 @@ public class SessionActivity extends AppCompatActivity
 		switch (e.getAction())
 		{
 			case MotionEvent.ACTION_SCROLL:
+				// a real mouse wheel turns where the mouse is
 				final float vScroll = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+				Point p = mapScreenCoordToSessionCoord((int)e.getX(), (int)e.getY());
+				// AXIS_VSCROLL > 0 is the wheel turned away from the user (up)
 				if (vScroll < 0)
-				{
-					LibFreeRDP.sendCursorEvent(session.getInstance(), 0, 0,
-					                           Mouse.getScrollEvent(this, false));
-				}
+					onSessionViewScroll(p.x, p.y, true);
 				if (vScroll > 0)
-				{
-					LibFreeRDP.sendCursorEvent(session.getInstance(), 0, 0,
-					                           Mouse.getScrollEvent(this, true));
-				}
+					onSessionViewScroll(p.x, p.y, false);
 				break;
 		}
 		return true;
