@@ -97,7 +97,7 @@ import java.util.List;
 public class SessionActivity extends AppCompatActivity
     implements LibFreeRDP.UIEventListener, KeyboardView.OnKeyboardActionListener,
                ScrollView2D.ScrollView2DListener, KeyboardMapper.KeyProcessingListener,
-               SessionView.SessionViewListener, TouchPointerView.TouchPointerListener,
+               SessionView.SessionViewListener,
                ClipboardManagerProxy.OnClipboardChangedListener
 {
 	public static final String PARAM_CONNECTION_REFERENCE = "conRef";
@@ -464,7 +464,6 @@ public class SessionActivity extends AppCompatActivity
 		sessionView.requestFocus();
 
 		touchPointerView = findViewById(R.id.touchPointerView);
-		touchPointerView.setTouchPointerListener(this);
 
 		keyboardMapper = new KeyboardMapper();
 		keyboardMapper.init(this);
@@ -1456,16 +1455,7 @@ public class SessionActivity extends AppCompatActivity
 		else if (itemId == R.id.session_touch_pointer)
 		{
 			// toggle touch pointer
-			if (touchPointerView.getVisibility() == View.VISIBLE)
-			{
-				touchPointerView.setVisibility(View.INVISIBLE);
-				sessionView.setTouchPointerPadding(0, 0);
-			}
-			else
-			{
-				// the cursor tip reaches every screen edge, so no extra padding is needed
-				touchPointerView.setVisibility(View.VISIBLE);
-			}
+			setPointerMode(touchPointerView.getVisibility() != View.VISIBLE);
 		}
 		else if (itemId == R.id.session_sys_keyboard)
 		{
@@ -1972,11 +1962,19 @@ public class SessionActivity extends AppCompatActivity
 	}
 
 	// ****************************************************************************
-	// TouchPointerView.TouchPointerListener
-	@Override public void onTouchPointerClose()
+	// Mouse pointer mode: touchpad-style control, the pointer is drawn by touchPointerView
+	private void setPointerMode(boolean on)
 	{
-		touchPointerView.setVisibility(View.INVISIBLE);
-		sessionView.setTouchPointerPadding(0, 0);
+		uiHandler.removeMessages(UIHandler.SCROLLING_REQUESTED);
+		sessionView.setPointerMode(on);
+		if (on)
+		{
+			touchPointerView.setVisibility(View.VISIBLE);
+			updatePointerBounds();
+			touchPointerView.center();
+		}
+		else
+			touchPointerView.setVisibility(View.INVISIBLE);
 	}
 
 	private Point mapScreenCoordToSessionCoord(int x, int y)
@@ -1998,52 +1996,43 @@ public class SessionActivity extends AppCompatActivity
 		return new Point(mappedX, mappedY);
 	}
 
-	@Override public void onTouchPointerLeftClick(int x, int y, boolean down)
+	// the pointer stays on the visible part of the desktop
+	private void updatePointerBounds()
 	{
-		Point p = mapScreenCoordToSessionCoord(x, y);
-		LibFreeRDP.sendCursorEvent(session.getInstance(), p.x, p.y,
-		                           Mouse.getLeftButtonEvent(this, down));
+		if (bitmap == null)
+			return;
+		float left = sessionView.getOffsetX() - scrollView.getScrollX();
+		float top = sessionView.getOffsetY() - scrollView.getScrollY();
+		touchPointerView.setBounds(left, top, left + bitmap.getWidth() * sessionView.getZoom(),
+		                           top + bitmap.getHeight() * sessionView.getZoom());
 	}
 
-	@Override public void onTouchPointerRightClick(int x, int y, boolean down)
+	private Point pointerSessionPosition()
 	{
-		Point p = mapScreenCoordToSessionCoord(x, y);
-		LibFreeRDP.sendCursorEvent(session.getInstance(), p.x, p.y,
-		                           Mouse.getRightButtonEvent(this, down));
+		float[] tip = touchPointerView.getTipPosition();
+		return mapScreenCoordToSessionCoord((int)tip[0], (int)tip[1]);
 	}
 
-	@Override public void onTouchPointerMove(int x, int y)
+	@Override public void onSessionViewPointerMove(float dx, float dy)
 	{
-		Point p = mapScreenCoordToSessionCoord(x, y);
+		updatePointerBounds();
+		touchPointerView.moveBy(dx, dy);
+		Point p = pointerSessionPosition();
 		LibFreeRDP.sendCursorEvent(session.getInstance(), p.x, p.y, Mouse.getMoveEvent());
 
 		if (ApplicationSettingsActivity.getAutoScrollTouchPointer(this) &&
 		    !uiHandler.hasMessages(UIHandler.SCROLLING_REQUESTED))
-		{
-			Log.v(TAG, "Starting auto-scroll");
 			uiHandler.sendEmptyMessageDelayed(UIHandler.SCROLLING_REQUESTED, SCROLLING_TIMEOUT);
-		}
 	}
 
-	@Override public void onTouchPointerScroll(boolean down)
+	@Override public void onSessionViewPointerButton(boolean right, boolean down)
 	{
-		LibFreeRDP.sendCursorEvent(session.getInstance(), 0, 0, Mouse.getScrollEvent(this, down));
-	}
-
-	@Override public void onTouchPointerToggleKeyboard()
-	{
-		showKeyboard(!sysKeyboardVisible, false);
-	}
-
-	@Override public void onTouchPointerToggleExtKeyboard()
-	{
-		showKeyboard(false, !extKeyboardVisible);
-	}
-
-	@Override public void onTouchPointerResetScrollZoom()
-	{
-		sessionView.setZoom(1.0f);
-		scrollView.scrollTo(0, 0);
+		Point p = pointerSessionPosition();
+		if (down)
+			touchPointerView.showClick(right);
+		LibFreeRDP.sendCursorEvent(session.getInstance(), p.x, p.y,
+		                           right ? Mouse.getRightButtonEvent(this, down)
+		                                 : Mouse.getLeftButtonEvent(this, down));
 	}
 
 	@Override public boolean onGenericMotionEvent(MotionEvent e)
@@ -2160,6 +2149,13 @@ public class SessionActivity extends AppCompatActivity
 						scrollY = -SCROLLING_DISTANCE;
 
 					scrollView.scrollBy(scrollX, scrollY);
+					if (scrollX != 0 || scrollY != 0)
+					{
+						updatePointerBounds();
+						Point p = pointerSessionPosition();
+						LibFreeRDP.sendCursorEvent(session.getInstance(), p.x, p.y,
+						                           Mouse.getMoveEvent());
+					}
 
 					// see if we reached the min/max scroll positions
 					if (scrollView.getScrollX() == 0 ||

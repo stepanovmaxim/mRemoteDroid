@@ -19,8 +19,8 @@ import kotlin.math.abs
 
 /**
  * Shows the remote framebuffer and turns touches into mouse events:
- * tap = click, double tap = double click, touch and hold = right click,
- * touch, hold and move = drag,
+ * tap = click, double tap = double click, touch and hold = right click (at once,
+ * at the hold point), tap then hold and move = drag,
  * two-finger tap = right click, two-finger drag = wheel, pinch = zoom,
  * one-finger drag = pan the zoomed desktop.
  */
@@ -42,11 +42,13 @@ class VncView(context: Context) : View(context) {
     private var offsetX = 0f
     private var offsetY = 0f
 
-    // touch and hold: release in place = right click, move = left-button drag
-    private var holding = false
+    // tap, then touch again and move: left-button drag from the first tap's point
+    private var secondTap = false
     private var dragging = false
-    private var holdX = 0f
-    private var holdY = 0f
+    private var firstX = 0f
+    private var firstY = 0f
+    private var secondX = 0f
+    private var secondY = 0f
     private val dragSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var multiTouch = false
     private var twoFingerStart = 0L
@@ -113,27 +115,62 @@ class VncView(context: Context) : View(context) {
     }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
+        // a tap clicks once it is clear that no second tap follows
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             click(e, BUTTON_LEFT)
             return true
         }
 
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            // e is the first tap's down event
+            secondTap = true
+            dragging = false
+            firstX = e.x
+            firstY = e.y
+            return true
+        }
+
         override fun onDoubleTapEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_UP) click(e, BUTTON_LEFT)
+            if (!secondTap || multiTouch) return true
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    secondX = e.x
+                    secondY = e.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && abs(e.x - secondX) + abs(e.y - secondY) > dragSlop) {
+                        dragging = true
+                        listener?.onPointer(remoteX(firstX), remoteY(firstY), BUTTON_LEFT)
+                    }
+                    if (dragging) listener?.onPointer(remoteX(e.x), remoteY(e.y), BUTTON_LEFT)
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        listener?.onPointer(remoteX(e.x), remoteY(e.y), 0)
+                    } else {
+                        // double click, both at the first tap so they count as one
+                        val x = remoteX(firstX)
+                        val y = remoteY(firstY)
+                        repeat(2) {
+                            listener?.onPointer(x, y, BUTTON_LEFT)
+                            listener?.onPointer(x, y, 0)
+                        }
+                    }
+                    secondTap = false
+                    dragging = false
+                }
+            }
             return true
         }
 
         override fun onLongPress(e: MotionEvent) {
-            if (multiTouch) return
-            holding = true
-            dragging = false
-            holdX = e.x
-            holdY = e.y
+            if (multiTouch || secondTap) return
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            click(e, BUTTON_RIGHT)
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (holding || multiTouch) return false
+            if (secondTap || multiTouch) return false
             offsetX -= dx
             offsetY -= dy
             invalidate()
@@ -160,22 +197,18 @@ class VncView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2) {
                 multiTouch = true
-                if (!dragging) holding = false // a second finger cancels the right click
+                if (dragging) {
+                    listener?.onPointer(remoteX(event.getX(0)), remoteY(event.getY(0)), 0)
+                    dragging = false
+                }
+                secondTap = false
                 twoFingerStart = event.eventTime
                 twoFingerMoved = false
                 lastTwoFingerY = (event.getY(0) + event.getY(1)) / 2
                 wheelRemainder = 0f
             }
             MotionEvent.ACTION_MOVE -> {
-                if (holding && !dragging &&
-                    abs(event.x - holdX) + abs(event.y - holdY) > dragSlop
-                ) {
-                    dragging = true
-                    listener?.onPointer(remoteX(holdX), remoteY(holdY), BUTTON_LEFT)
-                }
-                if (dragging) {
-                    listener?.onPointer(remoteX(event.x), remoteY(event.y), BUTTON_LEFT)
-                } else if (multiTouch && event.pointerCount >= 2 && !scaler.isInProgress) {
+                if (multiTouch && event.pointerCount >= 2 && !scaler.isInProgress) {
                     val y = (event.getY(0) + event.getY(1)) / 2
                     wheelRemainder += y - lastTwoFingerY
                     lastTwoFingerY = y
@@ -202,16 +235,11 @@ class VncView(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) {
+                if (event.actionMasked == MotionEvent.ACTION_CANCEL && dragging) {
                     listener?.onPointer(remoteX(event.x), remoteY(event.y), 0)
-                } else if (holding && event.actionMasked == MotionEvent.ACTION_UP) {
-                    val x = remoteX(holdX)
-                    val y = remoteY(holdY)
-                    listener?.onPointer(x, y, BUTTON_RIGHT)
-                    listener?.onPointer(x, y, 0)
+                    dragging = false
+                    secondTap = false
                 }
-                holding = false
-                dragging = false
                 if (multiTouch) {
                     multiTouch = false
                     return true

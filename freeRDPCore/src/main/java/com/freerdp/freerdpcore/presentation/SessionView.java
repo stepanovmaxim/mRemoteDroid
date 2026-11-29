@@ -36,7 +36,6 @@ import androidx.annotation.NonNull;
 import com.freerdp.freerdpcore.application.SessionState;
 import com.freerdp.freerdpcore.services.LibFreeRDP;
 import com.freerdp.freerdpcore.utils.DoubleGestureDetector;
-import com.freerdp.freerdpcore.utils.GestureDetector;
 import com.freerdp.freerdpcore.utils.Mouse;
 
 import java.util.Stack;
@@ -60,17 +59,12 @@ public class SessionView extends View
 	private float minScaleFactor = MIN_SCALE_FACTOR;
 	private int offsetX = 0;
 	private int offsetY = 0;
-	// double-click helper: Windows only accepts two clicks as a double click when
-	// they land within a few pixels, which two finger taps rarely do.
-	private static final long DOUBLE_CLICK_MS = 500;
 	private int doubleTapSlopSquare;
-	private int lastTapX, lastTapY;
-	private float lastTapViewX, lastTapViewY;
-	private long lastTapTime = 0;
+	private int touchSlopSquare;
+	private float density;
 	private Matrix scaleMatrix;
 	private Matrix invScaleMatrix;
 	private RectF invalidRegionF;
-	private GestureDetector gestureDetector;
 	private SessionState currentSession;
 
 	// private static final String TAG = "FreeRDP.SessionView";
@@ -96,13 +90,9 @@ public class SessionView extends View
 	private void initSessionView(Context context)
 	{
 		invalidRegions = new Stack<>();
-		sessionGestureListener = new SessionGestureListener();
-		gestureDetector = new GestureDetector(context, sessionGestureListener, null, true);
-		// a held finger means "right click" (or a drag once it moves), so use the system
-		// long-press delay instead of the detector's 100 ms default
-		gestureDetector.setLongPressTimeout(ViewConfiguration.getLongPressTimeout());
-		int dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-		dragSlopSquare = dragSlop * dragSlop;
+		ViewConfiguration vc = ViewConfiguration.get(context);
+		touchSlopSquare = vc.getScaledTouchSlop() * vc.getScaledTouchSlop();
+		density = context.getResources().getDisplayMetrics().density;
 		doubleGestureDetector =
 		    new DoubleGestureDetector(context, null, new SessionDoubleGestureListener());
 
@@ -110,7 +100,7 @@ public class SessionView extends View
 		scaleMatrix = new Matrix();
 		invScaleMatrix = new Matrix();
 		invalidRegionF = new RectF();
-		int slop = ViewConfiguration.get(context).getScaledDoubleTapSlop();
+		int slop = vc.getScaledDoubleTapSlop();
 		doubleTapSlopSquare = slop * slop;
 		// System bars are managed by SessionActivity (WindowInsetsController); the
 		// legacy per-view setSystemUiVisibility flags would fight with it.
@@ -337,12 +327,11 @@ public class SessionView extends View
 
 	@Override public boolean onTouchEvent(MotionEvent event)
 	{
-		int action = event.getActionMasked();
-		if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL)
-			sessionGestureListener.abortHold(event);
-		boolean res = gestureDetector.onTouchEvent(event);
-		res |= doubleGestureDetector.onTouchEvent(event);
-		return res;
+		if (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
+			return onMouseEvent(event);
+		onFingerEvent(event);
+		doubleGestureDetector.onTouchEvent(event);
+		return true;
 	}
 
 	public interface SessionViewListener {
@@ -358,6 +347,12 @@ public class SessionView extends View
 
 		void onSessionViewScroll(boolean down);
 
+		/** Mouse pointer mode: the finger moved the pointer by (dx, dy) screen pixels. */
+		void onSessionViewPointerMove(float dx, float dy);
+
+		/** Mouse pointer mode: a button event at the pointer position. */
+		void onSessionViewPointerButton(boolean right, boolean down);
+
 		/** Text typed on the soft keyboard (committed or composing delta). */
 		void onSessionViewText(CharSequence text);
 
@@ -365,169 +360,330 @@ public class SessionView extends View
 		void onSessionViewKeyEvent(KeyEvent event);
 	}
 
-	/**
-	 * Remote coordinates for a tap click. A tap that follows the previous one quickly
-	 * and nearby reuses its exact remote position, so the two clicks form a Windows
-	 * double click even though the finger moved a few pixels.
-	 */
-	private Point clickPoint(MotionEvent viewEvent, MotionEvent mappedEvent)
+	// ---------------------------------------------------------------------------------
+	// One-finger touch handling, shared by direct touch and mouse pointer mode:
+	//   tap                  left click (sent after the double-tap timeout)
+	//   double tap           double click
+	//   touch and hold       right click, sent as soon as the hold is recognised
+	//   tap, then hold+move  left-button drag
+	//   two-finger tap       right click (SessionDoubleGestureListener)
+	// Direct mode clicks where the finger is (a hold clicks at the hold point) and lets
+	// a plain one-finger move pan the zoomed desktop. Pointer mode works like a
+	// touchpad: a move anywhere on the screen moves the pointer and clicks land at it.
+
+	private boolean pointerMode = false;
+
+	public void setPointerMode(boolean on)
 	{
-		int x = (int)mappedEvent.getX();
-		int y = (int)mappedEvent.getY();
-		long now = viewEvent.getEventTime();
-		float dx = viewEvent.getX() - lastTapViewX;
-		float dy = viewEvent.getY() - lastTapViewY;
-		if (now - lastTapTime < DOUBLE_CLICK_MS && dx * dx + dy * dy < doubleTapSlopSquare)
-		{
-			x = lastTapX;
-			y = lastTapY;
-		}
-		lastTapX = x;
-		lastTapY = y;
-		lastTapViewX = viewEvent.getX();
-		lastTapViewY = viewEvent.getY();
-		lastTapTime = now;
-		return new Point(x, y);
+		cancelFingerGesture();
+		pointerMode = on;
 	}
 
-	private int dragSlopSquare;
-	private SessionGestureListener sessionGestureListener;
-
-	private class SessionGestureListener extends GestureDetector.SimpleOnGestureListener
+	public boolean isPointerMode()
 	{
-		// Touch and hold: releasing without moving sends a right click; moving turns the
-		// hold into a left-button drag that starts where the finger was held.
-		boolean longPressInProgress = false;
-		boolean dragging = false;
-		float holdX, holdY;          // raw view coordinates of the hold
-		int holdMappedX, holdMappedY; // session coordinates of the hold
+		return pointerMode;
+	}
 
-		public boolean onDown(MotionEvent e)
-		{
-			return true;
-		}
+	private final Runnable longPressRunnable = this::onFingerLongPress;
+	private final Runnable pendingClickRunnable = this::flushPendingClick;
 
-		public boolean onUp(MotionEvent e)
-		{
-			sessionViewListener.onSessionViewEndTouch();
-			return true;
-		}
+	private boolean fingerDown = false;
+	private boolean fingerMulti = false;
+	private boolean fingerMoved = false;
+	private boolean fingerLongFired = false;
+	private boolean fingerSecondTap = false;
+	private boolean fingerDragging = false;
+	private boolean scrollLocked = false;
+	private float downX, downY, lastRawX, lastRawY;
+	private long lastMoveTime;
 
-		public void onLongPress(MotionEvent e)
+	// a tap waiting to see whether a second tap follows
+	private boolean clickPending = false;
+	private int pendingX, pendingY; // session coordinates (direct mode)
+	private float pendingViewX, pendingViewY;
+	private long pendingUpTime;
+
+	private void lockScroll()
+	{
+		if (!scrollLocked)
 		{
-			MotionEvent mappedEvent = mapTouchEvent(e);
-			holdX = e.getX();
-			holdY = e.getY();
-			holdMappedX = (int)mappedEvent.getX();
-			holdMappedY = (int)mappedEvent.getY();
-			mappedEvent.recycle();
-			longPressInProgress = true;
-			dragging = false;
-			// keep the scroll view from panning while the finger is held
+			scrollLocked = true;
 			sessionViewListener.onSessionViewBeginTouch();
-			performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
 		}
+	}
 
-		// a second finger or a cancelled gesture ends a hold without a right click and
-		// releases the button of a drag in progress
-		void abortHold(MotionEvent e)
+	private void unlockScroll()
+	{
+		if (scrollLocked)
 		{
-			if (!longPressInProgress)
-				return;
-			longPressInProgress = false;
-			if (dragging)
-			{
-				MotionEvent mappedEvent = mapTouchEvent(e);
-				sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-				                                           (int)mappedEvent.getY(), false);
-				mappedEvent.recycle();
-			}
-			dragging = false;
-		}
-
-		public void onLongPressUp(MotionEvent e)
-		{
-			if (!longPressInProgress)
-				return;
-			longPressInProgress = false;
-			sessionViewListener.onSessionViewBeginTouch();
-			if (dragging)
-			{
-				MotionEvent mappedEvent = mapTouchEvent(e);
-				sessionViewListener.onSessionViewLeftTouch((int)mappedEvent.getX(),
-				                                           (int)mappedEvent.getY(), false);
-				mappedEvent.recycle();
-			}
-			else
-			{
-				sessionViewListener.onSessionViewRightTouch(holdMappedX, holdMappedY, true);
-				sessionViewListener.onSessionViewRightTouch(holdMappedX, holdMappedY, false);
-			}
-			dragging = false;
+			scrollLocked = false;
 			sessionViewListener.onSessionViewEndTouch();
 		}
+	}
 
-		public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY)
+	private Point mapPoint(float viewX, float viewY)
+	{
+		float[] c = { viewX - offsetX, viewY - offsetY };
+		invScaleMatrix.mapPoints(c);
+		return new Point((int)c[0], (int)c[1]);
+	}
+
+	private void click(boolean right, int x, int y)
+	{
+		if (pointerMode)
 		{
-			if (longPressInProgress)
+			sessionViewListener.onSessionViewPointerButton(right, true);
+			sessionViewListener.onSessionViewPointerButton(right, false);
+		}
+		else if (right)
+		{
+			sessionViewListener.onSessionViewRightTouch(x, y, true);
+			sessionViewListener.onSessionViewRightTouch(x, y, false);
+		}
+		else
+		{
+			sessionViewListener.onSessionViewLeftTouch(x, y, true);
+			sessionViewListener.onSessionViewLeftTouch(x, y, false);
+		}
+	}
+
+	private void flushPendingClick()
+	{
+		removeCallbacks(pendingClickRunnable);
+		if (!clickPending)
+			return;
+		clickPending = false;
+		click(false, pendingX, pendingY);
+	}
+
+	private void releaseDrag()
+	{
+		if (!fingerDragging)
+			return;
+		fingerDragging = false;
+		if (pointerMode)
+			sessionViewListener.onSessionViewPointerButton(false, false);
+		else
+			sessionViewListener.onSessionViewLeftTouch(pendingX, pendingY, false);
+	}
+
+	private void cancelFingerGesture()
+	{
+		removeCallbacks(longPressRunnable);
+		releaseDrag();
+		fingerDown = false;
+		flushPendingClick();
+		unlockScroll();
+	}
+
+	private void onFingerLongPress()
+	{
+		if (!fingerDown || fingerMoved || fingerMulti || fingerSecondTap)
+			return;
+		fingerLongFired = true;
+		performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+		Point p = mapPoint(downX, downY);
+		click(true, p.x, p.y);
+	}
+
+	private void onFingerEvent(MotionEvent e)
+	{
+		switch (e.getActionMasked())
+		{
+			case MotionEvent.ACTION_DOWN:
 			{
-				if (!dragging)
+				fingerDown = true;
+				fingerMulti = false;
+				fingerMoved = false;
+				fingerLongFired = false;
+				fingerDragging = false;
+				downX = e.getX();
+				downY = e.getY();
+				lastRawX = e.getRawX();
+				lastRawY = e.getRawY();
+				lastMoveTime = e.getEventTime();
+
+				fingerSecondTap = false;
+				if (clickPending)
 				{
-					float dx = e2.getX() - holdX;
-					float dy = e2.getY() - holdY;
-					if (dx * dx + dy * dy <= dragSlopSquare)
-						return true; // finger jitter while holding
-					dragging = true;
-					sessionViewListener.onSessionViewBeginTouch();
-					sessionViewListener.onSessionViewLeftTouch(holdMappedX, holdMappedY, true);
+					float dx = pointerMode ? 0 : e.getX() - pendingViewX;
+					float dy = pointerMode ? 0 : e.getY() - pendingViewY;
+					if (e.getEventTime() - pendingUpTime <= ViewConfiguration.getDoubleTapTimeout() &&
+					    dx * dx + dy * dy <= doubleTapSlopSquare)
+					{
+						fingerSecondTap = true;
+						removeCallbacks(pendingClickRunnable);
+					}
+					else
+						flushPendingClick();
 				}
-				MotionEvent mappedEvent = mapTouchEvent(e2);
-				sessionViewListener.onSessionViewMove((int)mappedEvent.getX(),
-				                                      (int)mappedEvent.getY());
-				mappedEvent.recycle();
-				return true;
+
+				// pointer mode moves the pointer instead of panning; a second tap may
+				// become a drag, which must not pan either
+				if (pointerMode || fingerSecondTap)
+					lockScroll();
+				if (!fingerSecondTap)
+					postDelayed(longPressRunnable, ViewConfiguration.getLongPressTimeout());
+				break;
 			}
 
-			return false;
-		}
-
-		public boolean onDoubleTap(MotionEvent e)
-		{
-			// send 2nd click for double click, at the first click's position
-			Point p = clickPoint(e, mapTouchEvent(e));
-			sessionViewListener.onSessionViewLeftTouch(p.x, p.y, true);
-			sessionViewListener.onSessionViewLeftTouch(p.x, p.y, false);
-			return true;
-		}
-
-		public boolean onSingleTapUp(MotionEvent e)
-		{
-			// send single click
-			MotionEvent mappedEvent = mapTouchEvent(e);
-			sessionViewListener.onSessionViewBeginTouch();
-			switch (e.getButtonState())
-			{
-				// A finger tap has no buttons (state 0). Upstream only handled
-				// BUTTON_PRIMARY (mouse/stylus), so taps never clicked and a double
-				// tap produced a single click from onDoubleTap.
-				case 0:
-				case MotionEvent.BUTTON_PRIMARY:
+			case MotionEvent.ACTION_POINTER_DOWN:
+				// a second finger: leave it to the two-finger gestures
+				if (!fingerMulti)
 				{
-					Point p = clickPoint(e, mappedEvent);
+					fingerMulti = true;
+					removeCallbacks(longPressRunnable);
+					releaseDrag();
+					if (fingerSecondTap)
+					{
+						clickPending = true; // the first tap still counts as a click
+						fingerSecondTap = false;
+					}
+					flushPendingClick();
+				}
+				break;
+
+			case MotionEvent.ACTION_MOVE:
+			{
+				if (!fingerDown || fingerMulti || fingerLongFired)
+					break;
+				if (!fingerMoved)
+				{
+					float dx = e.getX() - downX;
+					float dy = e.getY() - downY;
+					if (dx * dx + dy * dy <= touchSlopSquare)
+						break;
+					fingerMoved = true;
+					removeCallbacks(longPressRunnable);
+				}
+
+				if (fingerSecondTap && !fingerDragging)
+				{
+					// tap, then hold and move: drag with the left button
+					fingerDragging = true;
+					clickPending = false;
+					if (pointerMode)
+						sessionViewListener.onSessionViewPointerButton(false, true);
+					else
+						sessionViewListener.onSessionViewLeftTouch(pendingX, pendingY, true);
+				}
+
+				float rdx = e.getRawX() - lastRawX;
+				float rdy = e.getRawY() - lastRawY;
+				long dt = Math.max(1, e.getEventTime() - lastMoveTime);
+				lastRawX = e.getRawX();
+				lastRawY = e.getRawY();
+				lastMoveTime = e.getEventTime();
+
+				if (pointerMode)
+				{
+					// gentle acceleration: precise when slow, fast flicks cross the screen
+					float speed = (float)Math.hypot(rdx, rdy) / dt / density; // dp per ms
+					float gain = speed < 0.3f ? 1f : Math.min(3f, 1f + (speed - 0.3f) * 1.5f);
+					sessionViewListener.onSessionViewPointerMove(rdx * gain, rdy * gain);
+				}
+				else if (fingerDragging)
+				{
+					Point p = mapPoint(e.getX(), e.getY());
+					sessionViewListener.onSessionViewMove(p.x, p.y);
+				}
+				break;
+			}
+
+			case MotionEvent.ACTION_UP:
+			{
+				removeCallbacks(longPressRunnable);
+				if (!fingerDown)
+					break;
+				fingerDown = false;
+				if (fingerMulti)
+				{
+					unlockScroll();
+					break;
+				}
+
+				if (fingerDragging)
+				{
+					fingerDragging = false;
+					if (pointerMode)
+						sessionViewListener.onSessionViewPointerButton(false, false);
+					else
+					{
+						Point p = mapPoint(e.getX(), e.getY());
+						sessionViewListener.onSessionViewLeftTouch(p.x, p.y, false);
+					}
+				}
+				else if (!fingerMoved && !fingerLongFired)
+				{
+					if (fingerSecondTap)
+					{
+						// double tap: both clicks at the first tap's position so Windows
+						// sees a double click even if the finger landed a bit apart
+						click(false, pendingX, pendingY);
+						click(false, pendingX, pendingY);
+						clickPending = false;
+					}
+					else
+					{
+						Point p = mapPoint(downX, downY);
+						clickPending = true;
+						pendingX = p.x;
+						pendingY = p.y;
+						pendingViewX = downX;
+						pendingViewY = downY;
+						pendingUpTime = e.getEventTime();
+						postDelayed(pendingClickRunnable, ViewConfiguration.getDoubleTapTimeout());
+					}
+				}
+				fingerSecondTap = false;
+				unlockScroll();
+				break;
+			}
+
+			case MotionEvent.ACTION_CANCEL:
+				// e.g. the scroll view took over to pan the desktop
+				if (fingerSecondTap)
+					clickPending = true;
+				fingerSecondTap = false;
+				cancelFingerGesture();
+				break;
+		}
+	}
+
+	// A real mouse (OTG/Bluetooth): buttons map straight through.
+	private boolean mouseRight = false;
+	private boolean mousePressed = false;
+
+	private boolean onMouseEvent(MotionEvent e)
+	{
+		Point p = mapPoint(e.getX(), e.getY());
+		switch (e.getActionMasked())
+		{
+			case MotionEvent.ACTION_DOWN:
+				mouseRight = (e.getButtonState() & MotionEvent.BUTTON_SECONDARY) != 0;
+				mousePressed = true;
+				if (mouseRight)
+					sessionViewListener.onSessionViewRightTouch(p.x, p.y, true);
+				else
 					sessionViewListener.onSessionViewLeftTouch(p.x, p.y, true);
-					sessionViewListener.onSessionViewLeftTouch(p.x, p.y, false);
-					break;
+				break;
+			case MotionEvent.ACTION_MOVE:
+				if (mousePressed)
+					sessionViewListener.onSessionViewMove(p.x, p.y);
+				break;
+			case MotionEvent.ACTION_UP:
+			case MotionEvent.ACTION_CANCEL:
+				if (mousePressed)
+				{
+					if (mouseRight)
+						sessionViewListener.onSessionViewRightTouch(p.x, p.y, false);
+					else
+						sessionViewListener.onSessionViewLeftTouch(p.x, p.y, false);
 				}
-				case MotionEvent.BUTTON_SECONDARY:
-					sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-					                                            (int)mappedEvent.getY(), true);
-					sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
-					                                            (int)mappedEvent.getY(), false);
-					break;
-			}
-			sessionViewListener.onSessionViewEndTouch();
-			return true;
+				mousePressed = false;
+				break;
 		}
+		return true;
 	}
 
 	private class SessionDoubleGestureListener
@@ -574,7 +730,14 @@ public class SessionView extends View
 
 		public boolean onDoubleTouchSingleTap(MotionEvent e)
 		{
-			// two-finger tap: right click between the fingers
+			// two-finger tap: right click (at the pointer in pointer mode, otherwise
+			// between the fingers)
+			if (pointerMode)
+			{
+				sessionViewListener.onSessionViewPointerButton(true, true);
+				sessionViewListener.onSessionViewPointerButton(true, false);
+				return true;
+			}
 			MotionEvent mappedEvent = mapDoubleTouchEvent(e);
 			sessionViewListener.onSessionViewRightTouch((int)mappedEvent.getX(),
 			                                            (int)mappedEvent.getY(), true);
