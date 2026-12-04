@@ -1,88 +1,105 @@
 # mRemoteDroid
 
-Менеджер подключений RDP, SSH и VNC для Android в духе [mRemoteNG](https://github.com/mRemoteNG/mRemoteNG): **встроенный RDP-движок FreeRDP, свой SSH-терминал и VNC-клиент** — сеанс открывается прямо в приложении, без сторонних клиентов.
+**English** | [Русский](README.ru.md)
 
-## Возможности (1.7.0)
+An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](https://github.com/mRemoteNG/mRemoteNG), with a **built-in FreeRDP engine, its own SSH terminal and its own VNC client**. Sessions open right in the app, no third-party clients needed.
 
-- 📁 **Файлы по SFTP**: просмотр папок на сервере, скачивание, загрузка (с подтверждением замены), новая папка, переименование, удаление; прогресс и отмена передачи; работает и через jump-хост. Пункт «Файлы (SFTP)» в меню SSH-подключения.
-- ⚡ **Сниппеты**: сохранённые команды (меню → «Сниппеты» или кнопка ⚡ в терминале), отправляются в терминал одним нажатием, с Enter или без.
-- 🔑 **Генерация SSH-ключей** в приложении: Ed25519, ECDSA P-256, RSA 3072; публичный ключ можно скопировать или отправить, у сохранённого ключа — показать.
-- 🔐 **SSH-туннели**: любое подключение RDP, VNC или SSH можно провести через SSH-сервер из списка (jump-хост / бастион); туннель открывается при подключении и закрывается вместе с сеансом, при обрыве переподключается сам. Поле SSHTunnelConnectionName из confCons.xml mRemoteNG импортируется и экспортируется.
-- 🔀 **Проброс портов в SSH**: `L 8080:intranet:80`, `R 9000:localhost:22`, `D 1080` (SOCKS 4/4a/5); локальные порты слушают только 127.0.0.1.
-- 🟢 **Доступность серверов**: точка у подключения показывает, отвечает ли порт (для туннеля — SSH-сервер, для RD Gateway — шлюз); отключается в меню.
-- ⏻ **Wake-on-LAN**: MAC-адрес в подключении (импортируется из mRemoteNG), «Включить» в меню подключения.
-- 💻 **SSH**: терминал (xterm-256color, цвета, копирование и вставка, масштаб щипком), панель клавиш Esc/Tab/Ctrl/Alt/стрелки/F1–F12, вход по паролю, keyboard-interactive или ключу (OpenSSH/PEM: ed25519, ECDSA, RSA, в том числе с парольной фразой), проверка ключа сервера (запоминается, смена ключа — предупреждение).
-- 🖼️ **VNC**: свой RFB-клиент (3.3–3.8), пароль VNC, VeNCrypt с TLS (X509None/Vnc/Plain), Apple Remote Desktop; кодировки ZRLE, Hextile, RRE, CopyRect, Raw; тап — клик, долгое касание — правый клик, долгое касание с движением — перетаскивание, два пальца — колесо мыши (содержимое едет за пальцами), щипок — масштаб; Ctrl+Alt+Del, Win, F1–F12, отправка буфера обмена на сервер.
+**Download:** [Google Play](https://play.google.com/store/apps/details?id=com.mremotedroid.app) · [APK from GitHub Releases](https://github.com/stepanovmaxim/mRemoteDroid/releases/latest)
 
-- 🖥️ **Встроенный RDP** (FreeRDP 3.11 + OpenSSL): полноэкранный сеанс, альбомное разрешение по размеру экрана, «вписать в экран» в портрете, pinch-zoom.
-- ✋ **Управление касаниями**: тап — клик, двойной тап — двойной клик, долгое касание — правый клик, долгое касание с движением — перетаскивание, два пальца — колесо мыши (содержимое едет за пальцами); режим курсора мыши как тачпад: палец в любом месте экрана двигает стрелку, которая достаёт до любого угла; клики — у курсора.
-- ⌨️ **Клавиатура**: Unicode-ввод (кириллица и латиница независимо от раскладки на сервере), Backspace/Enter, панель Esc/Shift/Ctrl/Win/Alt и функциональные клавиши; долгое нажатие на плавающую кнопку — показать/скрыть клавиатуру.
-- 🔘 **Плавающее меню сеанса** (перетаскиваемое): курсор мыши, клавиатура, F-клавиши, поворот, вписать в экран, к списку подключений, отключиться.
-- 🗔 **Несколько сеансов одновременно** (до 5): каждый сеанс — отдельное окно и карточка в «Недавних». Переключение — через «Недавние», список подключений (открытые отмечены зелёным, тап возвращает в сеанс без переподключения) или уведомление. Свёрнутым сеансам сервер не шлёт картинку (Suppress Output) — экономия трафика и батареи. Смахнуть карточку = закрыть сеанс.
-- 🖥️ **Динамическое разрешение** (как в mstsc): при изменении окна — Samsung DeX, разделённый экран, поворот — сервер меняет разрешение рабочего стола под размер окна (канал Display Control, Windows 8.1 / Server 2012 R2 и новее; на старых серверах картинка просто масштабируется).
-- 🔍 **Масштаб рабочего стола**: авто по плотности экрана (Fold, планшеты) или вручную 100–250% в меню сеанса и в главном меню, применяется на лету (Windows 8.1 / Server 2012 R2 и новее).
-- 🔄 **Свой автоповорот сеанса**: «Поворот: авто / альбомный / портретный»; режим «авто» работает по датчику даже при выключенном системном автоповороте, выбор запоминается.
-- 🏛️ **Старые серверы**: Windows Server 2008 / 2008 R2 (TLS 1.0, сертификаты SHA1, RDP Security с RC4); новые серверы по-прежнему используют TLS 1.2/1.3 и NLA.
-- 🔋 **Сеансы не рвутся при выключенном экране**: foreground-сервис с уведомлением «Подключено: хост» / «Открыто сеансов: N».
-- 🗂️ **Дерево папок и подключений**, поиск и сортировка.
-- 🔐 **Пароли** шифруются AES-256/GCM ключом из Android Keystore; опционально — биометрическая разблокировка.
-- 🌐 **7 языков интерфейса** по языку системы: английский, русский, немецкий, испанский, французский, итальянский, китайский (на Android 13+ язык можно выбрать отдельно для приложения).
-- ℹ️ **«О приложении»**: версия, ссылки на исходный код и политику конфиденциальности, лицензии открытого ПО.
-- 🔑 **Сохранённые логины**: один логин и пароль для многих серверов или для целой папки, меняются в одном месте.
-- 📌 **Ярлыки** подключений на рабочем столе, недавние подключения в списке и в меню значка приложения.
-- 🌉 **RD Gateway** с отдельным логином шлюза.
-- 🔊 **Звук**: на устройстве, на сервере или выключен (для каждого подключения).
-- 📁 **Общая папка**: сервер видит папку приложения «mRemoteDroid» как диск; на телефоне она открывается через меню или приложение «Файлы». Разрешение на доступ ко всем файлам не требуется.
-- 📄 **Импорт `.rdp`, RDCMan `.rdg` и CSV** (колонка хоста обязательна), файлы `.rdp` открываются из других приложений. Пароли из `.rdp` и `.rdg` защищены Windows (DPAPI) и не переносятся; проброс дисков из файлов не применяется.
-- 📥📤 **Импорт и экспорт `confCons.xml`** mRemoteNG (≥1.76, AES-GCM/PBKDF2; дефолтный пароль файла `mR3m`) с расшифровкой/шифрованием паролей.
+## Features
 
-## Лицензии и конфиденциальность
+### Protocols
 
-- Сторонние компоненты и их лицензии: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (FreeRDP — Apache 2.0 / MPL 2.0, OpenSSL — Apache 2.0, cJSON — MIT, Jetpack/Kotlin — Apache 2.0).
-- Политика конфиденциальности: [PRIVACY.md](PRIVACY.md) — приложение ничего не собирает.
-- mRemoteDroid — независимый проект, не связанный с mRemoteNG и не содержащий его кода; формат `confCons.xml` поддерживается только для совместимости.
-- Тексты для Google Play и ответы для Play Console: [docs/play-store/](docs/play-store/).
+- 🖥️ **Built-in RDP** (FreeRDP 3.11 + OpenSSL): full-screen sessions, landscape resolution matched to the screen, fit-to-screen in portrait, pinch zoom.
+- 💻 **SSH**: terminal (xterm-256color, colors, copy and paste, pinch to change the text size), a key row with Esc/Tab/Ctrl/Alt/arrows/F1–F12, sign-in by password, keyboard-interactive or key (OpenSSH/PEM: Ed25519, ECDSA, RSA, including passphrase-protected keys), host key verification (the key is remembered and you are warned if it changes).
+- 🖼️ **VNC**: own RFB client (3.3–3.8), VNC password, VeNCrypt with TLS (X509None/Vnc/Plain), Apple Remote Desktop; ZRLE, Hextile, RRE, CopyRect and Raw encodings; the same touch gestures as in RDP, pinch zoom; Ctrl+Alt+Del, Win, F1–F12, sending the clipboard to the server.
 
-## Скриншоты
+### Sessions
 
-| Дерево | Подключение | Сеанс (демо) | Меню сеанса |
+- ✋ **Touch control**: tap to click, double tap to double-click, long press for right click, long press and move to drag, two fingers for the mouse wheel (the content follows your fingers). In mouse pointer mode the screen works as a touchpad: a finger anywhere moves the pointer, which reaches every corner, and clicks happen at the pointer.
+- ⌨️ **Keyboard**: Unicode input (Cyrillic and Latin regardless of the server's keyboard layout), Backspace/Enter, an Esc/Shift/Ctrl/Win/Alt row above the keyboard, and function keys. Long-press the floating button to show or hide the keyboard.
+- 🔘 **Floating session menu** (draggable): mouse pointer, keyboard, function keys, rotation, fit to screen, back to the connection list, disconnect.
+- 🗔 **Several sessions at once** (up to 5): each session is a separate window with its own card in Recents. Switch through Recents, the connection list (open sessions are marked green, a tap returns to the session without reconnecting) or the notification. The server stops sending the picture to minimized sessions (Suppress Output), which saves traffic and battery. Swiping the card away closes the session.
+- 🖥️ **Dynamic resolution** (as in mstsc): when the window changes (Samsung DeX, split screen, rotation), the server adjusts the desktop resolution to it. Uses the Display Control channel, Windows 8.1 / Server 2012 R2 and later; on older servers the picture is simply scaled.
+- 🔍 **Desktop scale**: automatic by screen density (foldables, tablets) or set manually to 100–250% in the session menu and the main menu, applied on the fly (Windows 8.1 / Server 2012 R2 and later).
+- 🔄 **Own session rotation setting**: auto, landscape or portrait. Auto follows the sensor even when system auto-rotation is off; the choice is remembered.
+- 🔋 **Sessions survive a switched-off screen**: a foreground service with a notification showing the connected host or the number of open sessions.
+- 🔊 **Sound**: on the device, on the server or off, for each connection.
+- 📁 **Shared folder**: the server sees the app's "mRemoteDroid" folder as a drive; on the phone it opens from the menu or in the Files app. No all-files access permission is required.
+
+### Connection management
+
+- 🗂️ **Tree of folders and connections** with search and sorting.
+- 📥📤 **Import and export of mRemoteNG `confCons.xml`** (≥1.76, AES-GCM/PBKDF2; default file password `mR3m`), with passwords decrypted and encrypted.
+- 📄 **Import of `.rdp`, RDCMan `.rdg` and CSV** (the host column is required); `.rdp` files can be opened from other apps. Passwords in `.rdp` and `.rdg` files are protected by Windows (DPAPI) and are not transferred; drive redirection settings from these files are not applied.
+- 🔑 **Saved logins**: one login and password for many servers or a whole folder, changed in one place.
+- 📌 **Shortcuts** to connections on the home screen; recent connections in the list and in the app icon menu.
+- 🟢 **Server availability**: a dot next to the connection shows whether the port responds (the SSH server for a tunnel, the gateway for RD Gateway); can be turned off in the menu.
+- ⏻ **Wake-on-LAN**: a MAC address in the connection (imported from mRemoteNG) and a wake command in the connection menu.
+
+### SSH tools
+
+- 📁 **Files over SFTP**: browse folders on the server, download, upload (with confirmation before replacing), create folders, rename, delete; transfer progress and cancellation; works through a jump host too. Open it with "Files (SFTP)" in the SSH connection menu.
+- ⚡ **Snippets**: saved commands (menu → "Snippets" or the ⚡ button in the terminal), sent to the terminal with one tap, with or without Enter.
+- 🔑 **SSH key generation** in the app: Ed25519, ECDSA P-256, RSA 3072. The public key can be copied or shared, and shown again for a saved key.
+- 🔐 **SSH tunnels**: any RDP, VNC or SSH connection can go through an SSH server from your list (jump host / bastion). The tunnel opens on connect, closes with the session and reconnects by itself after a drop. mRemoteNG's `SSHTunnelConnectionName` field in confCons.xml is imported and exported.
+- 🔀 **SSH port forwarding**: `L 8080:intranet:80`, `R 9000:localhost:22`, `D 1080` (SOCKS 4/4a/5); local ports listen on 127.0.0.1 only.
+
+### Security and compatibility
+
+- 🔐 **Passwords** are encrypted with AES-256/GCM using a key from Android Keystore; biometric unlock is optional.
+- 🌉 **RD Gateway** with a separate gateway login.
+- 🏛️ **Older servers**: Windows Server 2008 / 2008 R2 (TLS 1.0, SHA1 certificates, RDP Security with RC4); newer servers still use TLS 1.2/1.3 and NLA.
+- 🌐 **7 interface languages**, following the system language: English, Russian, German, Spanish, French, Italian, Chinese (on Android 13+ the language can be set for the app separately).
+- ℹ️ **About screen**: version, links to the source code and the privacy policy, open-source licenses.
+
+## Screenshots
+
+| Tree | Connection | Session (demo) | Session menu |
 |---|---|---|---|
 | ![tree](docs/05-tree.png) | ![edit](docs/03-edit-filled.png) | ![session](docs/14-demo-session.png) | ![menu](docs/17-demo-menu.png) |
 
-## Стек
+## Licenses and privacy
+
+- Third-party components and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (FreeRDP: Apache 2.0 / MPL 2.0, OpenSSL: Apache 2.0, cJSON: MIT, Jetpack/Kotlin: Apache 2.0).
+- Privacy policy: [PRIVACY.md](PRIVACY.md). The app collects nothing.
+- mRemoteDroid is an independent project. It is not affiliated with mRemoteNG and contains none of its code; the `confCons.xml` format is supported for compatibility only.
+- Google Play texts and Play Console answers: [docs/play-store/](docs/play-store/).
+
+## Tech stack
 
 - Kotlin + Jetpack Compose (Material 3), Room, Navigation Compose, androidx.biometric
-- SSH: [JSch](https://github.com/mwiede/jsch) + Bouncy Castle (Ed25519/X25519 на всех версиях Android), терминал Termux
-- Модуль `:freeRDPCore` — Android-клиент FreeRDP (JNI + экран сеанса), доработан: immersive fullscreen, клавиатура/IME, касания, keep-alive
-- `minSdk 26`, `targetSdk 36`, ABI: `arm64-v8a`, `x86_64`
+- SSH: [JSch](https://github.com/mwiede/jsch) + Bouncy Castle (Ed25519/X25519 on all Android versions), Termux terminal
+- `:freeRDPCore` module: the FreeRDP Android client (JNI + session screen), modified for immersive full screen, keyboard/IME, touch and keep-alive
+- `minSdk 26`, `targetSdk 36`, ABIs: `arm64-v8a`, `x86_64`
 
-## Структура
+## Project structure
 
 ```
-app/                         приложение (дерево подключений, импорт/экспорт, настройки)
-  launch/EmbeddedRdpLauncher.kt   запуск сеанса (RDP: freerdp:// → SessionActivity; SSH/VNC: свои окна)
-  remote/ssh/                SSH (JSch + терминал), проверка ключей серверов
-  remote/vnc/                VNC: RFB-клиент и экран
-terminal/                    терминал Termux (terminal-emulator + terminal-view, Apache 2.0), pty заменён на транспорт SSH
+app/                         the app (connection tree, import/export, settings)
+  launch/EmbeddedRdpLauncher.kt   starts sessions (RDP: freerdp:// → SessionActivity; SSH/VNC: their own windows)
+  remote/ssh/                SSH (JSch + terminal), host key verification
+  remote/vnc/                VNC: RFB client and screen
+terminal/                    Termux terminal (terminal-emulator + terminal-view, Apache 2.0), pty replaced with SSH transport
 freeRDPCore/                 FreeRDP Android client
-  src/main/cpp/              JNI-мост (собирается локально через NDK)
-  src/main/jniLibs/<abi>/    предсобранные libfreerdp3/winpr3/freerdp-client3/ssl/crypto/cjson + include/
-.github/workflows/build-freerdp.yml   сборка нативных библиотек FreeRDP на Linux (Release)
+  src/main/cpp/              JNI bridge (built locally with the NDK)
+  src/main/jniLibs/<abi>/    prebuilt libfreerdp3/winpr3/freerdp-client3/ssl/crypto/cjson + include/
+.github/workflows/build-freerdp.yml   builds the FreeRDP native libraries on Linux (Release)
 ```
 
-## Сборка
+## Building
 
-Нужны Android Studio (JBR 17+), Android SDK 36, NDK `27.2.12479018`, CMake `3.22.1`.
+You need Android Studio (JBR 17+), Android SDK 36, NDK `27.2.12479018` and CMake `3.22.1`.
 
 ```bash
 ./gradlew assembleRelease
 ```
 
-Готовые APK — по одному на ABI (`app-arm64-v8a-release.apk` для телефонов) и универсальный.
+This produces one APK per ABI (`app-arm64-v8a-release.apk` for phones) and a universal one.
 
-Для Google Play — app bundle: `./gradlew bundleRelease` → `app-release.aab` (разбиение по ABI в этом случае отключается автоматически).
+For Google Play, build an app bundle: `./gradlew bundleRelease` → `app-release.aab` (the ABI split is turned off automatically in this case).
 
-**Подпись release**: локальный `keystore.properties` (в git не попадает):
+**Release signing** uses a local `keystore.properties` (not in git):
 
 ```properties
 storeFile=keystore/release.jks
@@ -91,45 +108,45 @@ keyAlias=mremotedroid
 keyPassword=...
 ```
 
-Без него release собирается неподписанным. Подпись v2 + v3.
+Without it the release build is unsigned. Signature schemes: v2 + v3.
 
-**Нативные библиотеки FreeRDP** собираются не на Windows, а в GitHub Actions: запустить workflow *Build FreeRDP Android libs*, скачать артефакт `freerdp-jnilibs` и положить `.so` + `include/` в `freeRDPCore/src/main/jniLibs/<abi>/` (`.so` стоит стрипнуть `llvm-strip --strip-debug`).
+**The FreeRDP native libraries** are built in GitHub Actions, not on Windows: run the *Build FreeRDP Android libs* workflow, download the `freerdp-jnilibs` artifact and put the `.so` files and `include/` into `freeRDPCore/src/main/jniLibs/<abi>/` (it is worth stripping the `.so` files with `llvm-strip --strip-debug`).
 
-## Отладка
+## Debugging
 
-Debug-сборка умеет открыть демо-сеанс без сервера (весь UI сеанса, ввод пишется в logcat как `LibFreeRDP: demo ...`):
+The debug build can open a demo session without a server (the whole session UI; input is written to logcat as `LibFreeRDP: demo ...`):
 
 ```bash
-adb shell am start -a android.intent.action.VIEW -d freerdp://demo.local -n com.mremotedroid.app/com.freerdp.freerdpcore.presentation.SessionActivity
+adb shell am start -a android.intent.action.VIEW -d freerdp://demo.local -n com.mremotedroid.app.debug/com.freerdp.freerdpcore.presentation.SessionActivity
 ```
 
-Если подключение не устанавливается, лог FreeRDP можно снять так:
+If a connection fails, capture the FreeRDP log like this:
 
 ```bash
 adb logcat -s FreeRDP:* GlobalApp:* com.freerdp.*:*
 ```
 
-## История версий
+## Version history
 
-- **1.7.8** — панель Esc/Shift/Ctrl/Win/Alt теперь стоит над клавиатурой, а не вверху экрана, и больше не закрывает верх рабочего стола.
-- **1.7.7** — два пальца — колесо мыши: прокрутка там, где пальцы (или у курсора мыши), содержимое едет за пальцами; тап двумя пальцами больше не даёт правый клик. Колесо настоящей мыши тоже крутит там, где мышь.
-- **1.7.6** — касания без курсора как в 1.7.2, а режим курсора мыши — тачпад из 1.7.4 (палец в любом месте двигает стрелку, она достаёт до углов; удержание — правый клик у курсора; тап двумя пальцами — правый клик у курсора).
-- **1.7.5** — управление касаниями возвращено как в 1.7.2: тап кликает сразу, долгое касание — правый клик при отпускании, долгое касание с движением — перетаскивание, тап двумя пальцами — правый клик; прежний курсор мыши.
-- **1.7.4** — правый клик только удержанием одного пальца (тап двумя пальцами больше не нажимает правую кнопку), как в клиенте Microsoft.
-- **1.7.3** — режим курсора как тачпад (курсор двигается пальцем из любого места экрана и достаёт до углов, клики — в точке курсора); правый клик срабатывает сразу при удержании; перетаскивание — тап и затем касание с движением.
-- **1.7.2** — правый клик долгим касанием или сразу тапом двумя пальцами (RDP и VNC); курсор мыши достаёт до краёв экрана, а его круг больше не уезжает за экран.
-- **1.7.1** — меню RDP-сеанса в горизонтальной ориентации раскладывается в две колонки, если не помещается.
-- **1.7.0** — файлы по SFTP, сниппеты, генерация SSH-ключей; окна сеансов переведены на штатный edge-to-edge (рекомендации Google Play для Android 15).
-- **1.6.1** — исправлены падение при закрытии RDP-сеанса во время подключения и падение на 32-битных телефонах (теперь приложение ставится только на 64-битные).
-- **1.6.0** — SSH-туннели и jump-хосты для RDP/VNC/SSH, проброс портов (L/R/D), индикатор доступности серверов, Wake-on-LAN, запрос оценки в Google Play.
-- **1.5.0** — SSH (встроенный терминал, вход по паролю или ключу, проверка ключа сервера) и VNC (свой RFB-клиент, пароль VNC, TLS, Apple Remote Desktop).
-- **1.4.0** — импорт `.rdp`, `.rdg` и CSV, сохранённые логины и логин папки, ярлыки и недавние подключения, звук, общая папка, логин шлюза; масштаб рабочего стола по умолчанию в главном меню; исправлено: подключение через RD Gateway (использовался параметр `/g`, отсутствующий в этой сборке FreeRDP), сброс масштаба при возврате в открытый сеанс Windows, самопроизвольное появление клавиатуры при переподключении.
-- **1.3.1** — масштаб рабочего стола: на плотных экранах (Fold, планшеты) он больше не мелкий; пункт меню «Масштаб»; на больших экранах рабочий стол следует за окном и в вертикальной ориентации.
-- **1.3.0** — динамическое разрешение: рабочий стол подстраивается под размер окна (Samsung DeX, разделённый экран, поворот).
-- **1.2.0** — интерфейс на 7 языках, экран «О приложении» с лицензиями, политика конфиденциальности, данные исключены из переноса на другое устройство.
-- **1.1.1** — нативные библиотеки собраны с выравниванием 16 КБ (требование Google Play для Android 15+, NDK r28); сервис удержания сеанса стартует сразу при подключении (сеанс защищён, даже если свернуть приложение во время подключения); сборка AAB для Google Play.
-- **1.1.0** — несколько сеансов одновременно, пункт меню «К списку подключений», Suppress Output для свёрнутых сеансов; пароль больше не попадает в intent окна сеанса (передаётся в памяти).
-- **1.0.3** — подключение к Windows Server 2008 / 2008 R2 (TLS 1.0 и SHA1 разрешены: OpenSSL 3 по умолчанию их отклонял).
-- **1.0.2** — автоповорот сеанса внутри приложения, пункт меню «Поворот».
-- **1.0.1** — ручное отключение больше не показывает «Соединение прервано».
-- **1.0.0** — только встроенный RDP (вызов сторонних клиентов убран), R8, подпись v2+v3, APK по ABI.
+- **1.7.8**: the Esc/Shift/Ctrl/Win/Alt row now sits above the keyboard instead of at the top of the screen and no longer covers the top of the desktop.
+- **1.7.7**: two fingers act as the mouse wheel, scrolling where the fingers are (or at the mouse pointer), and the content follows the fingers; a two-finger tap no longer right-clicks. The wheel of a real mouse also scrolls where the mouse is.
+- **1.7.6**: touch without the pointer works as in 1.7.2, and the mouse pointer mode is the touchpad from 1.7.4 (a finger anywhere moves the pointer, it reaches the corners; hold or two-finger tap to right-click at the pointer).
+- **1.7.5**: touch control returned to the 1.7.2 behavior: a tap clicks at once, a long press right-clicks on release, a long press with movement drags, a two-finger tap right-clicks; the previous mouse pointer is back.
+- **1.7.4**: right click only by holding one finger (a two-finger tap no longer presses the right button), as in the Microsoft client.
+- **1.7.3**: touchpad-style pointer mode (the pointer moves from anywhere on the screen and reaches the corners, clicks happen at the pointer); right click fires immediately on hold; drag by tapping, then touching and moving.
+- **1.7.2**: right click by long press or immediately by a two-finger tap (RDP and VNC); the mouse pointer reaches the screen edges and its circle no longer leaves the screen.
+- **1.7.1**: in landscape the RDP session menu is laid out in two columns when it does not fit.
+- **1.7.0**: files over SFTP, snippets, SSH key generation; session windows moved to standard edge-to-edge (Google Play recommendations for Android 15).
+- **1.6.1**: fixed a crash when closing an RDP session while it was connecting and a crash on 32-bit phones (the app now installs on 64-bit devices only).
+- **1.6.0**: SSH tunnels and jump hosts for RDP/VNC/SSH, port forwarding (L/R/D), server availability indicator, Wake-on-LAN, Google Play review prompt.
+- **1.5.0**: SSH (built-in terminal, password or key sign-in, host key verification) and VNC (own RFB client, VNC password, TLS, Apple Remote Desktop).
+- **1.4.0**: import of `.rdp`, `.rdg` and CSV, saved logins and folder logins, shortcuts and recent connections, sound, shared folder, gateway login; default desktop scale in the main menu. Fixed: connecting through RD Gateway (it used the `/g` option, which this FreeRDP build does not have), the scale being reset when returning to an open Windows session, the keyboard appearing by itself on reconnect.
+- **1.3.1**: desktop scale, so the desktop is no longer tiny on dense screens (foldables, tablets); a "Scale" menu item; on large screens the desktop follows the window in portrait too.
+- **1.3.0**: dynamic resolution, the desktop adapts to the window size (Samsung DeX, split screen, rotation).
+- **1.2.0**: interface in 7 languages, About screen with licenses, privacy policy, app data excluded from device-to-device transfer.
+- **1.1.1**: native libraries built with 16 KB alignment (a Google Play requirement for Android 15+, NDK r28); the keep-alive service starts as soon as you connect, so the session is protected even if you minimize the app while connecting; AAB build for Google Play.
+- **1.1.0**: several sessions at once, a "Connection list" menu item, Suppress Output for minimized sessions; the password is no longer put into the session window's intent (it is passed in memory).
+- **1.0.3**: connecting to Windows Server 2008 / 2008 R2 (TLS 1.0 and SHA1 are allowed; OpenSSL 3 rejected them by default).
+- **1.0.2**: in-app session auto-rotation, a "Rotation" menu item.
+- **1.0.1**: disconnecting manually no longer shows "Connection lost".
+- **1.0.0**: built-in RDP only (launching third-party clients removed), R8, v2+v3 signing, APKs per ABI.
