@@ -40,6 +40,7 @@
     <string name="menu_import">Importer</string>
     <string name="menu_export">Exporter confCons.xml</string>
     <string name="menu_biometric">Verrouillage biométrique</string>
+    <string name="menu_rate">Noter l\'application</string>
     <string name="menu_about">À propos</string>
     <string name="search_hint">Rechercher par nom, hôte, utilisateur</string>
     <string name="empty_list">Aucune connexion pour le moment.\nAjoutez-en une avec + ou importez une liste depuis le menu.</string>

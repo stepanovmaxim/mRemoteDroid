@@ -40,6 +40,7 @@
     <string name="menu_import">导入</string>
     <string name="menu_export">导出 confCons.xml</string>
     <string name="menu_biometric">生物识别锁</string>
+    <string name="menu_rate">为应用评分</string>
     <string name="menu_about">关于</string>
     <string name="search_hint">按名称、主机、用户搜索</string>
     <string name="empty_list">暂无连接。\n点击 + 添加，或从菜单导入列表。</string>

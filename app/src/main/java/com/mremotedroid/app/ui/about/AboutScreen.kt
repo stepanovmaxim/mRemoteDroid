@@ -157,6 +157,9 @@ fun AboutScreen(onBack: () -> Unit) {
             item {
                 // stacked: translated labels can be too long to share one row
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinkButton(stringResource(R.string.menu_rate)) {
+                        com.mremotedroid.app.launch.ReviewPrompt.openStorePage(context)
+                    }
                     LinkButton(stringResource(R.string.about_source)) { openUrl(context, SOURCE_URL) }
                     LinkButton(stringResource(R.string.about_privacy)) { openUrl(context, PRIVACY_URL) }
                 }

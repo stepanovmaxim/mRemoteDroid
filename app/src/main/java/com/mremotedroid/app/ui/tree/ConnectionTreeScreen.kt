@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.StarRate
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Computer
@@ -347,6 +348,14 @@ fun ConnectionTreeScreen(
                                 }
                             )
                             HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_rate)) },
+                                leadingIcon = { Icon(Icons.Default.StarRate, null) },
+                                onClick = {
+                                    overflowOpen = false
+                                    com.mremotedroid.app.launch.ReviewPrompt.openStorePage(context)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_about)) },
                                 leadingIcon = { Icon(Icons.Default.Info, null) },

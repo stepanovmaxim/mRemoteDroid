@@ -40,6 +40,7 @@
     <string name="menu_import">Importieren</string>
     <string name="menu_export">confCons.xml exportieren</string>
     <string name="menu_biometric">Biometrische Sperre</string>
+    <string name="menu_rate">App bewerten</string>
     <string name="menu_about">Über</string>
     <string name="search_hint">Nach Name, Host, Benutzer suchen</string>
     <string name="empty_list">Noch keine Verbindungen.\nMit + hinzufügen oder eine Liste über das Menü importieren.</string>

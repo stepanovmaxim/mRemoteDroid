@@ -128,6 +128,7 @@ adb logcat -s FreeRDP:* GlobalApp:* com.freerdp.*:*
 
 ## Version history
 
+- **1.7.9**: a "Rate the app" item in the menu and on the About screen opens the Google Play page; the one-time Google Play rating dialog now appears only after 10 sessions over at least a week, and never again after that.
 - **1.7.8**: the Esc/Shift/Ctrl/Win/Alt row now sits above the keyboard instead of at the top of the screen and no longer covers the top of the desktop.
 - **1.7.7**: two fingers act as the mouse wheel, scrolling where the fingers are (or at the mouse pointer), and the content follows the fingers; a two-finger tap no longer right-clicks. The wheel of a real mouse also scrolls where the mouse is.
 - **1.7.6**: touch without the pointer works as in 1.7.2, and the mouse pointer mode is the touchpad from 1.7.4 (a finger anywhere moves the pointer, it reaches the corners; hold or two-finger tap to right-click at the pointer).

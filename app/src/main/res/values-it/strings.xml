@@ -40,6 +40,7 @@
     <string name="menu_import">Importa</string>
     <string name="menu_export">Esporta confCons.xml</string>
     <string name="menu_biometric">Blocco biometrico</string>
+    <string name="menu_rate">Valuta l\'app</string>
     <string name="menu_about">Informazioni</string>
     <string name="search_hint">Cerca per nome, host, utente</string>
     <string name="empty_list">Nessuna connessione.\nAggiungine una con + o importa un elenco dal menu.</string>

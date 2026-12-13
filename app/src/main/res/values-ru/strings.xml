@@ -40,6 +40,7 @@
     <string name="menu_import">Импорт</string>
     <string name="menu_export">Экспорт confCons.xml</string>
     <string name="menu_biometric">Биометрическая защита</string>
+    <string name="menu_rate">Оценить приложение</string>
     <string name="menu_about">О приложении</string>
     <string name="search_hint">Поиск по имени, хосту, пользователю</string>
     <string name="empty_list">Подключений пока нет.\nДобавьте кнопкой + или импортируйте список через меню.</string>
