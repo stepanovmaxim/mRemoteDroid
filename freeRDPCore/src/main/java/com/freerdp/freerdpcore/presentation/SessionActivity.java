@@ -27,8 +27,6 @@ import android.graphics.Bitmap.Config;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
-import android.inputmethodservice.Keyboard;
-import android.inputmethodservice.KeyboardView;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -91,11 +89,12 @@ import com.freerdp.freerdpcore.utils.ClipboardManagerProxy;
 import com.freerdp.freerdpcore.utils.KeyboardMapper;
 import com.freerdp.freerdpcore.utils.Mouse;
 
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
 public class SessionActivity extends AppCompatActivity
-    implements LibFreeRDP.UIEventListener, KeyboardView.OnKeyboardActionListener,
+    implements LibFreeRDP.UIEventListener, KeyPanel.Listener,
                ScrollView2D.ScrollView2DListener, KeyboardMapper.KeyProcessingListener,
                SessionView.SessionViewListener,
                ClipboardManagerProxy.OnClipboardChangedListener
@@ -120,15 +119,9 @@ public class SessionActivity extends AppCompatActivity
 	private SessionView sessionView;
 	private TouchPointerView touchPointerView;
 	private ProgressDialog progressDialog;
-	private KeyboardView keyboardView;
-	private KeyboardView modifiersKeyboardView;
+	private KeyPanel keyPanel;
 	private ZoomControls zoomControls;
 	private KeyboardMapper keyboardMapper;
-
-	private Keyboard specialkeysKeyboard;
-	private Keyboard numpadKeyboard;
-	private Keyboard cursorKeyboard;
-	private Keyboard modifiersKeyboard;
 
 	private AlertDialog dlgVerifyCertificate;
 	private AlertDialog dlgUserCredentials;
@@ -247,6 +240,8 @@ public class SessionActivity extends AppCompatActivity
 	private View sessionMenuButton;
 	private PopupWindow sessionMenuPopup;
 	private static final float FAB_IDLE_ALPHA = 0.55f;
+	// where the user dragged the menu button, relative to its place in the layout
+	private float menuButtonOffsetY = 0;
 
 	private LibFreeRDPBroadcastReceiver libFreeRDPBroadcastReceiver;
 	private ScrollView2D scrollView;
@@ -389,8 +384,12 @@ public class SessionActivity extends AppCompatActivity
 			    if (imeShown && !imeVisible && sysKeyboardVisible)
 			    {
 				    sysKeyboardVisible = false;
-				    if (modifiersKeyboardView != null && !extKeyboardVisible)
-					    modifiersKeyboardView.setVisibility(View.GONE);
+				    if (keyPanel != null && !extKeyboardVisible)
+				    {
+					    keyPanel.setVisibility(View.GONE);
+					    // a locked Ctrl must not stay down on the server unseen
+					    keyboardMapper.clearlAllModifiers();
+				    }
 			    }
 			    // Focus returning to the session view (after the "Connecting..." dialog,
 			    // reconnecting, switching windows) can bring the IME up on its own: the
@@ -469,19 +468,9 @@ public class SessionActivity extends AppCompatActivity
 		keyboardMapper.init(this);
 		keyboardMapper.reset(this);
 
-		modifiersKeyboard = new Keyboard(getApplicationContext(), R.xml.modifiers_keyboard);
-		specialkeysKeyboard = new Keyboard(getApplicationContext(), R.xml.specialkeys_keyboard);
-		numpadKeyboard = new Keyboard(getApplicationContext(), R.xml.numpad_keyboard);
-		cursorKeyboard = new Keyboard(getApplicationContext(), R.xml.cursor_keyboard);
-
-		// hide keyboard below the sessionView
-		keyboardView = findViewById(R.id.extended_keyboard);
-		keyboardView.setKeyboard(specialkeysKeyboard);
-		keyboardView.setOnKeyboardActionListener(this);
-
-		modifiersKeyboardView = findViewById(R.id.extended_keyboard_header);
-		modifiersKeyboardView.setKeyboard(modifiersKeyboard);
-		modifiersKeyboardView.setOnKeyboardActionListener(this);
+		keyPanel = findViewById(R.id.key_panel);
+		keyPanel.setKeys(KeyPanel.desktopMainKeys(), KeyPanel.desktopTabs(this),
+		                 Collections.emptyList(), this);
 
 		scrollView = findViewById(R.id.sessionScrollView);
 		scrollView.setScrollViewListener(this);
@@ -675,6 +664,9 @@ public class SessionActivity extends AppCompatActivity
 		sessionMenuButton = findViewById(R.id.session_menu_fab);
 		final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
 		sessionMenuButton.setOnClickListener(this::showSessionMenu);
+		((View)sessionMenuButton.getParent())
+		    .addOnLayoutChangeListener(
+		        (v, l, t, rt, b, ol, ot, ort, ob) -> placeMenuButton());
 		// draggable, so it never permanently covers part of the remote desktop
 		sessionMenuButton.setOnTouchListener(new View.OnTouchListener() {
 			private float offsetX, offsetY, downX, downY;
@@ -704,9 +696,11 @@ public class SessionActivity extends AppCompatActivity
 							float x = Math.max(0, Math.min(e.getRawX() + offsetX,
 							                               parent.getWidth() - v.getWidth()));
 							float y = Math.max(0, Math.min(e.getRawY() + offsetY,
-							                               parent.getHeight() - v.getHeight()));
+							                               getMenuButtonBottomLimit() -
+							                                   v.getHeight()));
 							v.setX(x);
 							v.setY(y);
+							menuButtonOffsetY = v.getTranslationY();
 						}
 						return true;
 					case MotionEvent.ACTION_UP:
@@ -731,6 +725,22 @@ public class SessionActivity extends AppCompatActivity
 				return false;
 			}
 		});
+	}
+
+	/** Keeps the menu button off the key panel; without the panel it returns to its place. */
+	private void placeMenuButton()
+	{
+		View button = sessionMenuButton;
+		float y = Math.min(button.getTop() + menuButtonOffsetY,
+		                   getMenuButtonBottomLimit() - button.getHeight());
+		button.setY(Math.max(0, y));
+	}
+
+	private int getMenuButtonBottomLimit()
+	{
+		return keyPanel.getVisibility() == View.VISIBLE
+		    ? keyPanel.getTop()
+		    : ((View)sessionMenuButton.getParent()).getHeight();
 	}
 
 	private void showSessionMenu(View anchor)
@@ -758,9 +768,9 @@ public class SessionActivity extends AppCompatActivity
 		                  getString(pointerOn ? R.string.menu_mouse_pointer_off
 		                                      : R.string.menu_mouse_pointer_on),
 		                  R.id.session_touch_pointer);
-		addSessionMenuRow(list, popup, R.drawable.icon_menu_sys_keyboard,
+		addSessionMenuRow(list, popup, R.drawable.ic_key_keyboard,
 		                  getString(R.string.menu_sys_keyboard), R.id.session_sys_keyboard);
-		addSessionMenuRow(list, popup, R.drawable.icon_menu_ext_keyboard,
+		addSessionMenuRow(list, popup, R.drawable.ic_key_functions,
 		                  getString(R.string.menu_ext_keyboard), R.id.session_ext_keyboard);
 		addSessionMenuRow(list, popup, R.drawable.ic_session_rotate, getString(orientationLabel()),
 		                  R.id.session_orientation);
@@ -1041,16 +1051,6 @@ public class SessionActivity extends AppCompatActivity
 	{
 		super.onConfigurationChanged(newConfig);
 
-		// reload keyboard resources (changed from landscape)
-		modifiersKeyboard = new Keyboard(getApplicationContext(), R.xml.modifiers_keyboard);
-		specialkeysKeyboard = new Keyboard(getApplicationContext(), R.xml.specialkeys_keyboard);
-		numpadKeyboard = new Keyboard(getApplicationContext(), R.xml.numpad_keyboard);
-		cursorKeyboard = new Keyboard(getApplicationContext(), R.xml.cursor_keyboard);
-
-		// apply loaded keyboards
-		keyboardView.setKeyboard(specialkeysKeyboard);
-		modifiersKeyboardView.setKeyboard(modifiersKeyboard);
-
 		applyImmersive();
 
 		// re-fit the desktop once the rotated layout is measured, and put the
@@ -1312,30 +1312,25 @@ public class SessionActivity extends AppCompatActivity
 
 		if (showSystemKeyboard)
 		{
-			// hide extended keyboard
-			keyboardView.setVisibility(View.GONE);
-			// show system keyboard
+			// only the main key row above the system keyboard
 			setSoftInputState(true);
-
-			// show modifiers keyboard
-			modifiersKeyboardView.setVisibility(View.VISIBLE);
+			keyPanel.setExpanded(false);
+			keyPanel.setVisibility(View.VISIBLE);
 		}
 		else if (showExtendedKeyboard)
 		{
 			// hide system keyboard
 			setSoftInputState(false);
 
-			// show extended keyboard
-			keyboardView.setKeyboard(specialkeysKeyboard);
-			keyboardView.setVisibility(View.VISIBLE);
-			modifiersKeyboardView.setVisibility(View.VISIBLE);
+			// show all extra keys
+			keyPanel.setExpanded(true);
+			keyPanel.setVisibility(View.VISIBLE);
 		}
 		else
 		{
 			// hide both
 			setSoftInputState(false);
-			keyboardView.setVisibility(View.GONE);
-			modifiersKeyboardView.setVisibility(View.GONE);
+			keyPanel.setVisibility(View.GONE);
 
 			// clear any active key modifiers)
 			keyboardMapper.clearlAllModifiers();
@@ -1350,41 +1345,6 @@ public class SessionActivity extends AppCompatActivity
 		// Go back to home activity (and send intent data back to home)
 		setResult(resultCode, getIntent());
 		finish();
-	}
-
-	// update the state of our modifier keys
-	private void updateModifierKeyStates()
-	{
-		// check if any key is in the keycodes list
-
-		List<Keyboard.Key> keys = modifiersKeyboard.getKeys();
-		for (Keyboard.Key curKey : keys)
-		{
-			// if the key is a sticky key - just set it to off
-			if (curKey.sticky)
-			{
-				switch (keyboardMapper.getModifierState(curKey.codes[0]))
-				{
-					case KeyboardMapper.KEYSTATE_ON:
-						curKey.on = true;
-						curKey.pressed = false;
-						break;
-
-					case KeyboardMapper.KEYSTATE_OFF:
-						curKey.on = false;
-						curKey.pressed = false;
-						break;
-
-					case KeyboardMapper.KEYSTATE_LOCKED:
-						curKey.on = true;
-						curKey.pressed = true;
-						break;
-				}
-			}
-		}
-
-		// refresh image
-		modifiersKeyboardView.invalidateAllKeys();
 	}
 
 	private void sendDelayedMoveEvent(int x, int y)
@@ -1538,38 +1498,50 @@ public class SessionActivity extends AppCompatActivity
 	}
 
 	// ****************************************************************************
-	// KeyboardView.KeyboardActionEventListener
-	@Override public void onKey(int primaryCode, int[] keyCodes)
+	// KeyPanel.Listener implementation
+	@Override public void onPanelKey(int keyCode)
 	{
-		keyboardMapper.processCustomKeyEvent(primaryCode);
+		keyboardMapper.processPanelKey(keyCode);
 	}
 
-	@Override public void onText(CharSequence text)
+	@Override public void onPanelText(char character)
 	{
+		keyboardMapper.processPanelText(character);
 	}
 
-	@Override public void swipeRight()
+	@Override public void onPanelModifier(int keyCode)
 	{
+		keyboardMapper.processPanelModifier(keyCode);
 	}
 
-	@Override public void swipeLeft()
+	@Override public void onPanelCombo(int[] keyCodes)
 	{
+		keyboardMapper.processPanelCombo(keyCodes);
 	}
 
-	@Override public void swipeDown()
+	@Override public void onPanelAction(int action)
 	{
+		if (action != KeyPanel.ACTION_KEYBOARD)
+			return;
+		if (isImeVisible())
+			showKeyRowOnly();
+		else
+			showKeyboard(true, false);
 	}
 
-	@Override public void swipeUp()
+	@Override public void onPanelExpand(boolean expand)
 	{
+		if (expand)
+			showKeyboard(false, true);
+		else
+			showKeyRowOnly();
 	}
 
-	@Override public void onPress(int primaryCode)
+	/** The main key row stays, without the system keyboard and the tabs. */
+	private void showKeyRowOnly()
 	{
-	}
-
-	@Override public void onRelease(int primaryCode)
-	{
+		showKeyboard(false, true);
+		keyPanel.setExpanded(false);
 	}
 
 	// ****************************************************************************
@@ -1589,30 +1561,11 @@ public class SessionActivity extends AppCompatActivity
 		LibFreeRDP.sendUnicodeKeyEvent(session.getInstance(), unicodeKey, false);
 	}
 
-	@Override public void switchKeyboard(int keyboardType)
-	{
-		switch (keyboardType)
-		{
-			case KeyboardMapper.KEYBOARD_TYPE_FUNCTIONKEYS:
-				keyboardView.setKeyboard(specialkeysKeyboard);
-				break;
-
-			case KeyboardMapper.KEYBOARD_TYPE_NUMPAD:
-				keyboardView.setKeyboard(numpadKeyboard);
-				break;
-
-			case KeyboardMapper.KEYBOARD_TYPE_CURSOR:
-				keyboardView.setKeyboard(cursorKeyboard);
-				break;
-
-			default:
-				break;
-		}
-	}
-
 	@Override public void modifiersChanged()
 	{
-		updateModifierKeyStates();
+		for (int keyCode : new int[] { KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_ALT_LEFT,
+			                           KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_META_LEFT })
+			keyPanel.setModifierState(keyCode, keyboardMapper.getModifierState(keyCode));
 	}
 
 	// ****************************************************************************

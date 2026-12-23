@@ -33,7 +33,7 @@ object ExternalImporter {
 
     fun detect(bytes: ByteArray): Format {
         val head = decode(bytes).take(4096)
-        val isXml = head.trimStart('﻿', ' ', '\r', '\n').startsWith("<")
+        val isXml = head.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("<")
         return when {
             isXml && head.contains("<RDCMan", ignoreCase = true) -> Format.RDCMAN
             isXml && head.contains("Connections", ignoreCase = true) -> Format.MREMOTENG
@@ -71,7 +71,7 @@ object ExternalImporter {
     private fun parseRdp(text: String, fileName: String?): Result {
         val values = HashMap<String, String>()
         text.lineSequence().forEach { line ->
-            val parts = line.trim().trimStart('﻿').split(":", limit = 3)
+            val parts = line.trim().trimStart('\uFEFF').split(":", limit = 3)
             if (parts.size == 3) values[parts[0].trim().lowercase(Locale.ROOT)] = parts[2].trim()
         }
         val address = values["full address"]?.ifBlank { null } ?: values["alternate full address"]
@@ -122,7 +122,7 @@ object ExternalImporter {
     private fun parseXml(text: String): Element {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(StringReader(text.trimStart('﻿')))
+            setInput(StringReader(text.trimStart('\uFEFF')))
         }
         var root: Element? = null
         val stack = ArrayDeque<Element>()
@@ -274,7 +274,7 @@ object ExternalImporter {
     )
 
     private fun parseCsv(text: String): Result {
-        val body = text.trimStart('﻿')
+        val body = text.trimStart('\uFEFF')
         val firstLine = body.lineSequence().firstOrNull { it.isNotBlank() } ?: throw UnsupportedFormatException()
         val delimiter = listOf(',', ';', '\t').maxBy { d -> firstLine.count { it == d } }
         val records = splitCsv(body, delimiter)

@@ -13,19 +13,17 @@ package com.freerdp.freerdpcore.utils;
 import android.content.Context;
 import android.view.KeyEvent;
 
-import com.freerdp.freerdpcore.R;
+import com.freerdp.freerdpcore.presentation.KeyPanel;
+
+import java.util.Arrays;
 
 public class KeyboardMapper
 {
-	public static final int KEYBOARD_TYPE_FUNCTIONKEYS = 1;
-	public static final int KEYBOARD_TYPE_NUMPAD = 2;
-	public static final int KEYBOARD_TYPE_CURSOR = 3;
+	private static final int MOD_SHIFT = 0;
+	private static final int MOD_CTRL = 1;
+	private static final int MOD_ALT = 2;
+	private static final int MOD_WIN = 3;
 
-	// defines key states for modifier keys - locked means on and no auto-release if an other key is
-	// pressed
-	public static final int KEYSTATE_ON = 1;
-	public static final int KEYSTATE_LOCKED = 2;
-	public static final int KEYSTATE_OFF = 3;
 	final static int VK_LBUTTON = 0x01;
 	final static int VK_RBUTTON = 0x02;
 	final static int VK_CANCEL = 0x03;
@@ -203,29 +201,15 @@ public class KeyboardMapper
 	final static int VK_OEM_CLEAR = 0xFE;
 	final static int VK_UNICODE = 0x80000000;
 	final static int VK_EXT_KEY = 0x00000100;
-	// key codes to switch between custom keyboard
-	private final static int EXTKEY_KBFUNCTIONKEYS = 0x1100;
-	private final static int EXTKEY_KBNUMPAD = 0x1101;
-	private final static int EXTKEY_KBCURSOR = 0x1102;
 	// this flag indicates if we got a VK or a unicode character in our translation map
 	private static final int KEY_FLAG_UNICODE = 0x80000000;
-	// this flag indicates if the key is a toggle key (remains down when pressed and goes up if
-	// pressed again)
-	private static final int KEY_FLAG_TOGGLE = 0x40000000;
 	private static int[] keymapAndroid;
-	private static int[] keymapExt;
 	private static boolean initialized = false;
 	private KeyProcessingListener listener = null;
-	private boolean shiftPressed = false;
-	private boolean ctrlPressed = false;
-	private boolean altPressed = false;
-	private boolean winPressed = false;
-	private long lastModifierTime;
-	private int lastModifierKeyCode = -1;
-	private boolean isShiftLocked = false;
-	private boolean isCtrlLocked = false;
-	private boolean isAltLocked = false;
-	private boolean isWinLocked = false;
+	// virtual keys of the MOD_* modifiers and their KeyPanel.MODIFIER_* states
+	private static final int[] MODIFIER_VK = { VK_LSHIFT, VK_LCONTROL, VK_LMENU,
+		                                       VK_LWIN | VK_EXT_KEY };
+	private final int[] modifierState = new int[4];
 
 	public void init(Context context)
 	{
@@ -308,108 +292,13 @@ public class KeyboardMapper
 		//		keymapAndroid[KeyEvent.KEYCODE_SLASH] = (KEY_FLAG_UNICODE | 47);
 		//		keymapAndroid[KeyEvent.KEYCODE_STAR] = (KEY_FLAG_UNICODE | 42);
 
-		// special keys mapping
-		keymapExt = new int[256];
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F1)] = VK_F1;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F2)] = VK_F2;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F3)] = VK_F3;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F4)] = VK_F4;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F5)] = VK_F5;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F6)] = VK_F6;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F7)] = VK_F7;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F8)] = VK_F8;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F9)] = VK_F9;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F10)] = VK_F10;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F11)] = VK_F11;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_F12)] = VK_F12;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_tab)] = VK_TAB;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_print)] = VK_PRINT;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_insert)] =
-		    VK_INSERT | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_delete)] =
-		    VK_DELETE | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_home)] = VK_HOME | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_end)] = VK_END | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_pgup)] =
-		    VK_PRIOR | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_pgdn)] = VK_NEXT | VK_EXT_KEY;
-
-		// numpad mapping
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_0)] = VK_NUMPAD0;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_1)] = VK_NUMPAD1;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_2)] = VK_NUMPAD2;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_3)] = VK_NUMPAD3;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_4)] = VK_NUMPAD4;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_5)] = VK_NUMPAD5;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_6)] = VK_NUMPAD6;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_7)] = VK_NUMPAD7;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_8)] = VK_NUMPAD8;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_9)] = VK_NUMPAD9;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_numlock)] = VK_NUMLOCK;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_add)] = VK_ADD;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_comma)] = VK_DECIMAL;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_divide)] =
-		    VK_DIVIDE | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_enter)] =
-		    VK_RETURN | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_multiply)] =
-		    VK_MULTIPLY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_subtract)] =
-		    VK_SUBTRACT;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_equals)] =
-		    (KEY_FLAG_UNICODE | 61);
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_left_paren)] =
-		    (KEY_FLAG_UNICODE | 40);
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_right_paren)] =
-		    (KEY_FLAG_UNICODE | 41);
-
-		// cursor key codes
-		keymapExt[context.getResources().getInteger(R.integer.keycode_up)] = VK_UP | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_down)] = VK_DOWN | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_left)] = VK_LEFT | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_right)] =
-		    VK_RIGHT | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_enter)] =
-		    VK_RETURN | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_backspace)] = VK_BACK;
-
-		// shared keys
-		keymapExt[context.getResources().getInteger(R.integer.keycode_win)] = VK_LWIN | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_menu)] = VK_APPS | VK_EXT_KEY;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_esc)] = VK_ESCAPE;
-
-		/*		keymapExt[context.getResources().getInteger(R.integer.keycode_modifier_ctrl)] =
-		   VK_LCONTROL; keymapExt[context.getResources().getInteger(R.integer.keycode_modifier_alt)]
-		   = VK_LMENU;
-		        keymapExt[context.getResources().getInteger(R.integer.keycode_modifier_shift)] =
-		   VK_LSHIFT;
-		*/
-		// get custom keyboard key codes
-		keymapExt[context.getResources().getInteger(R.integer.keycode_specialkeys_keyboard)] =
-		    EXTKEY_KBFUNCTIONKEYS;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_numpad_keyboard)] =
-		    EXTKEY_KBNUMPAD;
-		keymapExt[context.getResources().getInteger(R.integer.keycode_cursor_keyboard)] =
-		    EXTKEY_KBCURSOR;
-
-		keymapExt[context.getResources().getInteger(R.integer.keycode_toggle_shift)] =
-		    (KEY_FLAG_TOGGLE | VK_LSHIFT);
-		keymapExt[context.getResources().getInteger(R.integer.keycode_toggle_ctrl)] =
-		    (KEY_FLAG_TOGGLE | VK_LCONTROL);
-		keymapExt[context.getResources().getInteger(R.integer.keycode_toggle_alt)] =
-		    (KEY_FLAG_TOGGLE | VK_LMENU);
-		keymapExt[context.getResources().getInteger(R.integer.keycode_toggle_win)] =
-		    (KEY_FLAG_TOGGLE | VK_LWIN);
 
 		initialized = true;
 	}
 
 	public void reset(KeyProcessingListener listener)
 	{
-		shiftPressed = false;
-		ctrlPressed = false;
-		altPressed = false;
-		winPressed = false;
+		Arrays.fill(modifierState, KeyPanel.MODIFIER_OFF);
 		setKeyProcessingListener(listener);
 	}
 
@@ -482,37 +371,65 @@ public class KeyboardMapper
 		return false;
 	}
 
-	public void processCustomKeyEvent(int keycode)
+	/** A key of the extra key panel, by its Android key code. */
+	public void processPanelKey(int keyCode)
 	{
-		int extCode = getExtendedKeyCode(keycode);
-		if (extCode == 0)
+		int vk = getPanelVirtualKey(keyCode);
+		if (vk == 0)
 			return;
-
-		// toggle button pressed?
-		if ((extCode & KEY_FLAG_TOGGLE) != 0)
-		{
-			processToggleButton(extCode & (~KEY_FLAG_TOGGLE));
-			return;
-		}
-
-		// keyboard switch button pressed?
-		if (extCode == EXTKEY_KBFUNCTIONKEYS || extCode == EXTKEY_KBNUMPAD ||
-		    extCode == EXTKEY_KBCURSOR)
-		{
-			switchKeyboard(extCode);
-			return;
-		}
-
-		// nope - see if we got a unicode or vk
-		if ((extCode & KEY_FLAG_UNICODE) != 0)
-			listener.processUnicodeKey(extCode & (~KEY_FLAG_UNICODE));
-		else
-		{
-			listener.processVirtualKey(extCode, true);
-			listener.processVirtualKey(extCode, false);
-		}
-
+		listener.processVirtualKey(vk, true);
+		listener.processVirtualKey(vk, false);
 		resetModifierKeysAfterInput(false);
+	}
+
+	/**
+	 * A digit or symbol of the extra key panel. Sent as a character, so it depends neither on
+	 * the remote layout nor on Num Lock; with a modifier on, as a key (Ctrl+0, Win+1).
+	 */
+	public void processPanelText(char character)
+	{
+		int vk = isModifierPressed() ? getCharacterVirtualKey(character) : 0;
+		if (vk != 0)
+		{
+			listener.processVirtualKey(vk, true);
+			listener.processVirtualKey(vk, false);
+		}
+		else
+			listener.processUnicodeKey(character);
+		resetModifierKeysAfterInput(false);
+	}
+
+	/** Presses the keys together, e.g. Ctrl+Alt+Del; modifiers that were on are released. */
+	public void processPanelCombo(int[] keyCodes)
+	{
+		clearlAllModifiers();
+		for (int keyCode : keyCodes)
+			listener.processVirtualKey(getPanelVirtualKey(keyCode), true);
+		for (int i = keyCodes.length - 1; i >= 0; i--)
+			listener.processVirtualKey(getPanelVirtualKey(keyCodes[i]), false);
+	}
+
+	/** Tap on a modifier: on for one key, then locked, then off. */
+	public void processPanelModifier(int keyCode)
+	{
+		int mod = getModifierIndex(keyCode);
+		if (mod < 0)
+			return;
+		switch (modifierState[mod])
+		{
+			case KeyPanel.MODIFIER_OFF:
+				modifierState[mod] = KeyPanel.MODIFIER_ONCE;
+				listener.processVirtualKey(MODIFIER_VK[mod], true);
+				break;
+			case KeyPanel.MODIFIER_ONCE:
+				modifierState[mod] = KeyPanel.MODIFIER_LOCKED;
+				break;
+			default:
+				modifierState[mod] = KeyPanel.MODIFIER_OFF;
+				listener.processVirtualKey(MODIFIER_VK[mod], false);
+				break;
+		}
+		listener.modifiersChanged();
 	}
 
 	public void sendAltF4()
@@ -525,41 +442,34 @@ public class KeyboardMapper
 
 	public boolean isModifierPressed()
 	{
-		return (shiftPressed || ctrlPressed || altPressed || winPressed);
+		for (int state : modifierState)
+			if (state != KeyPanel.MODIFIER_OFF)
+				return true;
+		return false;
 	}
 
-	public int getModifierState(int keycode)
+	/** State (KeyPanel.MODIFIER_*) of a modifier, by its Android key code. */
+	public int getModifierState(int keyCode)
 	{
-		int modifierCode = getExtendedKeyCode(keycode);
+		int mod = getModifierIndex(keyCode);
+		return mod < 0 ? KeyPanel.MODIFIER_OFF : modifierState[mod];
+	}
 
-		// check and get real modifier keycode
-		if ((modifierCode & KEY_FLAG_TOGGLE) == 0)
-			return -1;
-		modifierCode = modifierCode & (~KEY_FLAG_TOGGLE);
-
-		switch (modifierCode)
+	private static int getModifierIndex(int keyCode)
+	{
+		switch (keyCode)
 		{
-			case VK_LSHIFT:
-			{
-				return (shiftPressed ? (isShiftLocked ? KEYSTATE_LOCKED : KEYSTATE_ON)
-				                     : KEYSTATE_OFF);
-			}
-			case VK_LCONTROL:
-			{
-				return (ctrlPressed ? (isCtrlLocked ? KEYSTATE_LOCKED : KEYSTATE_ON)
-				                    : KEYSTATE_OFF);
-			}
-			case VK_LMENU:
-			{
-				return (altPressed ? (isAltLocked ? KEYSTATE_LOCKED : KEYSTATE_ON) : KEYSTATE_OFF);
-			}
-			case VK_LWIN:
-			{
-				return (winPressed ? (isWinLocked ? KEYSTATE_LOCKED : KEYSTATE_ON) : KEYSTATE_OFF);
-			}
+			case KeyEvent.KEYCODE_SHIFT_LEFT:
+				return MOD_SHIFT;
+			case KeyEvent.KEYCODE_CTRL_LEFT:
+				return MOD_CTRL;
+			case KeyEvent.KEYCODE_ALT_LEFT:
+				return MOD_ALT;
+			case KeyEvent.KEYCODE_META_LEFT:
+				return MOD_WIN;
+			default:
+				return -1;
 		}
-
-		return -1;
 	}
 
 	private int getVirtualKeyCode(int keycode)
@@ -569,67 +479,75 @@ public class KeyboardMapper
 		return 0;
 	}
 
-	private int getExtendedKeyCode(int keycode)
+	private int getPanelVirtualKey(int keyCode)
 	{
-		if (keycode >= 0 && keycode <= 0xFF)
-			return keymapExt[keycode];
-		return 0;
+		int mod = getModifierIndex(keyCode);
+		if (mod >= 0)
+			return MODIFIER_VK[mod];
+		if (keyCode >= KeyEvent.KEYCODE_F1 && keyCode <= KeyEvent.KEYCODE_F12)
+			return VK_F1 + (keyCode - KeyEvent.KEYCODE_F1);
+		if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z)
+			return VK_KEY_A + (keyCode - KeyEvent.KEYCODE_A);
+		switch (keyCode)
+		{
+			case KeyEvent.KEYCODE_ESCAPE:
+				return VK_ESCAPE;
+			case KeyEvent.KEYCODE_TAB:
+				return VK_TAB;
+			case KeyEvent.KEYCODE_ENTER:
+				return VK_RETURN;
+			case KeyEvent.KEYCODE_DEL:
+				return VK_BACK;
+			case KeyEvent.KEYCODE_FORWARD_DEL:
+				return VK_DELETE | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_INSERT:
+				return VK_INSERT | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_MOVE_HOME:
+				return VK_HOME | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_MOVE_END:
+				return VK_END | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_PAGE_UP:
+				return VK_PRIOR | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_PAGE_DOWN:
+				return VK_NEXT | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_DPAD_UP:
+				return VK_UP | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_DPAD_DOWN:
+				return VK_DOWN | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_DPAD_LEFT:
+				return VK_LEFT | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_DPAD_RIGHT:
+				return VK_RIGHT | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_SYSRQ:
+				return VK_SNAPSHOT | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_MENU:
+				return VK_APPS | VK_EXT_KEY;
+			default:
+				return 0;
+		}
 	}
 
-	private void processToggleButton(int keycode)
+	private static int getCharacterVirtualKey(char c)
 	{
-		switch (keycode)
+		if (c >= '0' && c <= '9')
+			return VK_KEY_0 + (c - '0');
+		switch (c)
 		{
-			case VK_LSHIFT:
-			{
-				if (!checkToggleModifierLock(VK_LSHIFT))
-				{
-					isShiftLocked = false;
-					shiftPressed = !shiftPressed;
-					listener.processVirtualKey(VK_LSHIFT, shiftPressed);
-				}
-				else
-					isShiftLocked = true;
-				break;
-			}
-			case VK_LCONTROL:
-			{
-				if (!checkToggleModifierLock(VK_LCONTROL))
-				{
-					isCtrlLocked = false;
-					ctrlPressed = !ctrlPressed;
-					listener.processVirtualKey(VK_LCONTROL, ctrlPressed);
-				}
-				else
-					isCtrlLocked = true;
-				break;
-			}
-			case VK_LMENU:
-			{
-				if (!checkToggleModifierLock(VK_LMENU))
-				{
-					isAltLocked = false;
-					altPressed = !altPressed;
-					listener.processVirtualKey(VK_LMENU, altPressed);
-				}
-				else
-					isAltLocked = true;
-				break;
-			}
-			case VK_LWIN:
-			{
-				if (!checkToggleModifierLock(VK_LWIN))
-				{
-					isWinLocked = false;
-					winPressed = !winPressed;
-					listener.processVirtualKey(VK_LWIN | VK_EXT_KEY, winPressed);
-				}
-				else
-					isWinLocked = true;
-				break;
-			}
+			case '/':
+				return VK_DIVIDE | VK_EXT_KEY;
+			case '*':
+				return VK_MULTIPLY;
+			case '-':
+				return VK_SUBTRACT;
+			case '+':
+				return VK_ADD;
+			case '=':
+				return VK_OEM_PLUS;
+			case '.':
+				return VK_OEM_PERIOD;
+			default:
+				return 0;
 		}
-		listener.modifiersChanged();
 	}
 
 	public void clearlAllModifiers()
@@ -639,81 +557,16 @@ public class KeyboardMapper
 
 	private void resetModifierKeysAfterInput(boolean force)
 	{
-		if (shiftPressed && (!isShiftLocked || force))
+		for (int mod = 0; mod < modifierState.length; mod++)
 		{
-			listener.processVirtualKey(VK_LSHIFT, false);
-			shiftPressed = false;
-		}
-		if (ctrlPressed && (!isCtrlLocked || force))
-		{
-			listener.processVirtualKey(VK_LCONTROL, false);
-			ctrlPressed = false;
-		}
-		if (altPressed && (!isAltLocked || force))
-		{
-			listener.processVirtualKey(VK_LMENU, false);
-			altPressed = false;
-		}
-		if (winPressed && (!isWinLocked || force))
-		{
-			listener.processVirtualKey(VK_LWIN | VK_EXT_KEY, false);
-			winPressed = false;
-		}
-
-		if (listener != null)
-			listener.modifiersChanged();
-	}
-
-	private void switchKeyboard(int keycode)
-	{
-		switch (keycode)
-		{
-			case EXTKEY_KBFUNCTIONKEYS:
+			if (modifierState[mod] == KeyPanel.MODIFIER_ONCE ||
+			    (force && modifierState[mod] == KeyPanel.MODIFIER_LOCKED))
 			{
-				listener.switchKeyboard(KEYBOARD_TYPE_FUNCTIONKEYS);
-				break;
+				modifierState[mod] = KeyPanel.MODIFIER_OFF;
+				listener.processVirtualKey(MODIFIER_VK[mod], false);
 			}
-
-			case EXTKEY_KBNUMPAD:
-			{
-				listener.switchKeyboard(KEYBOARD_TYPE_NUMPAD);
-				break;
-			}
-
-			case EXTKEY_KBCURSOR:
-			{
-				listener.switchKeyboard(KEYBOARD_TYPE_CURSOR);
-				break;
-			}
-
-			default:
-				break;
 		}
-	}
-
-	private boolean checkToggleModifierLock(int keycode)
-	{
-		long now = System.currentTimeMillis();
-
-		// was the same modifier hit?
-		if (lastModifierKeyCode != keycode)
-		{
-			lastModifierKeyCode = keycode;
-			lastModifierTime = now;
-			return false;
-		}
-
-		// within a certain time interval?
-		if (lastModifierTime + 800 > now)
-		{
-			lastModifierTime = 0;
-			return true;
-		}
-		else
-		{
-			lastModifierTime = now;
-			return false;
-		}
+		listener.modifiersChanged();
 	}
 
 	// interface that gets called for input handling
@@ -721,8 +574,6 @@ public class KeyboardMapper
 		void processVirtualKey(int virtualKeyCode, boolean down);
 
 		void processUnicodeKey(int unicodeKey);
-
-		void switchKeyboard(int keyboardType);
 
 		void modifiersChanged();
 	}

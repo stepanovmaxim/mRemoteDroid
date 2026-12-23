@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_panel_navigation">Навигация</string>
+    <string name="key_panel_combos">Сочетания</string>
+    <string name="key_panel_keyboard">Клавиатура</string>
+    <string name="key_panel_expand">Больше клавиш</string>
+    <string name="key_panel_collapse">Меньше клавиш</string>
+    <string name="key_panel_up">Вверх</string>
+    <string name="key_panel_down">Вниз</string>
+    <string name="key_panel_left">Влево</string>
+    <string name="key_panel_right">Вправо</string>
+    <string name="key_panel_enter">Enter</string>
+    <string name="key_panel_backspace">Backspace</string>
+    <string name="key_panel_menu">Контекстное меню</string>
+    <!-- the Start menu button of Windows -->
+    <string name="key_panel_start">Пуск</string>
+</resources>

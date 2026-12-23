@@ -17,7 +17,9 @@ object Keysyms {
     const val PAGE_UP = 0xff55
     const val PAGE_DOWN = 0xff56
     const val END = 0xff57
+    const val PRINT = 0xff61
     const val INSERT = 0xff63
+    const val MENU = 0xff67
     const val F1 = 0xffbe
     const val SHIFT_L = 0xffe1
     const val CONTROL_L = 0xffe3
@@ -48,6 +50,8 @@ object Keysyms {
         KeyEvent.KEYCODE_PAGE_UP -> PAGE_UP
         KeyEvent.KEYCODE_PAGE_DOWN -> PAGE_DOWN
         KeyEvent.KEYCODE_INSERT -> INSERT
+        KeyEvent.KEYCODE_SYSRQ -> PRINT
+        KeyEvent.KEYCODE_MENU -> MENU
         KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> CONTROL_L
         KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> ALT_L
         KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> SHIFT_L
@@ -55,4 +59,9 @@ object Keysyms {
         in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> F1 + (keyCode - KeyEvent.KEYCODE_F1)
         else -> 0
     }
+
+    /** Like [forKeyCode], and letters as their lower-case character (for key combinations). */
+    fun forPanelKey(keyCode: Int): Int =
+        if (keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) 'a'.code + (keyCode - KeyEvent.KEYCODE_A)
+        else forKeyCode(keyCode)
 }

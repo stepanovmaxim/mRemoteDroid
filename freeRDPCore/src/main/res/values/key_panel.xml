@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_panel_navigation">Navigation</string>
+    <string name="key_panel_combos">Shortcuts</string>
+    <string name="key_panel_keyboard">Keyboard</string>
+    <string name="key_panel_expand">More keys</string>
+    <string name="key_panel_collapse">Fewer keys</string>
+    <string name="key_panel_up">Up</string>
+    <string name="key_panel_down">Down</string>
+    <string name="key_panel_left">Left</string>
+    <string name="key_panel_right">Right</string>
+    <string name="key_panel_enter">Enter</string>
+    <string name="key_panel_backspace">Backspace</string>
+    <string name="key_panel_menu">Context menu</string>
+    <!-- the Start menu button of Windows -->
+    <string name="key_panel_start">Start</string>
+</resources>

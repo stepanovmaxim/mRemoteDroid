@@ -205,4 +205,5 @@
     <string name="key_copy">Copia</string>
     <string name="key_share">Condividi</string>
     <string name="sftp_folder_not_empty">La cartella non è vuota: elimina prima i file al suo interno.</string>
+    <string name="vnc_send_clipboard">Invia gli appunti al server</string>
 </resources>

@@ -16,27 +16,29 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.freerdp.freerdpcore.R as CoreR
+import com.freerdp.freerdpcore.presentation.KeyPanel
+import com.freerdp.freerdpcore.presentation.KeyPanel.Key
 import com.mremotedroid.app.R
 import com.mremotedroid.app.remote.RemoteSessions
 import com.mremotedroid.app.remote.SessionUi
+import com.mremotedroid.app.remote.StickyModifiers
 import kotlinx.coroutines.launch
 
-/** The window of one VNC session: the remote desktop plus a row of extra keys. */
+/** The window of one VNC session: the remote desktop plus extra keys. */
 class VncActivity : ComponentActivity(), VncView.Listener {
 
     private lateinit var vncView: VncView
     private lateinit var status: TextView
     private var session: VncSession? = null
     private var promptDialog: AlertDialog? = null
-    private var ctrl = false
-    private var alt = false
-    private lateinit var ctrlKey: TextView
-    private lateinit var altKey: TextView
+    private lateinit var keyPanel: KeyPanel
+    private val modifiers = StickyModifiers { keyPanel }
+    private var imeShown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,23 +124,17 @@ class VncActivity : ComponentActivity(), VncView.Listener {
         frame.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        root.addView(SessionUi.keyRow(this) {
-            key("⌨") { toggleKeyboard() }
-            key("ESC") { onTyped(Keysyms.ESCAPE) }
-            key("TAB") { onTyped(Keysyms.TAB) }
-            ctrlKey = key("CTRL") { ctrl = !ctrl; SessionUi.setToggled(ctrlKey, ctrl) }
-            altKey = key("ALT") { alt = !alt; SessionUi.setToggled(altKey, alt) }
-            key("WIN") { onTyped(Keysyms.SUPER_L) }
-            key("←") { onTyped(Keysyms.LEFT) }
-            key("↑") { onTyped(Keysyms.UP) }
-            key("↓") { onTyped(Keysyms.DOWN) }
-            key("→") { onTyped(Keysyms.RIGHT) }
-            key("DEL") { onTyped(Keysyms.DELETE) }
-            key("F1-F12") { showFunctionKeys() }
-            key("Ctrl+Alt+Del") { chord(Keysyms.CONTROL_L, Keysyms.ALT_L, Keysyms.DELETE) }
-            key("⛶") { vncView.resetZoom() }
-            key("📋") { sendClipboard() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SessionUi.dp(this, 44)))
+        keyPanel = KeyPanel(this).apply {
+            setKeys(
+                KeyPanel.desktopMainKeys(), KeyPanel.desktopTabs(this@VncActivity),
+                listOf(
+                    Key.action(ACTION_FIT, CoreR.drawable.ic_session_fit, CoreR.string.menu_fit_screen),
+                    Key.action(ACTION_CLIPBOARD, R.drawable.ic_key_paste, R.string.vnc_send_clipboard)
+                ),
+                panelListener
+            )
+        }
+        root.addView(keyPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
@@ -146,21 +142,40 @@ class VncActivity : ComponentActivity(), VncView.Listener {
                     WindowInsetsCompat.Type.ime()
             )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // both would leave no room for the session
+            val ime = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (ime && !imeShown) keyPanel.setExpanded(false)
+            imeShown = ime
             WindowInsetsCompat.CONSUMED
         }
         return root
     }
 
-    private fun chord(vararg keys: Int) {
-        val s = session ?: return
-        keys.forEach { s.key(it, true) }
-        keys.reversed().forEach { s.key(it, false) }
-    }
+    private val panelListener = object : KeyPanel.Listener {
+        override fun onPanelKey(keyCode: Int) = onTyped(Keysyms.forKeyCode(keyCode))
 
-    private fun showFunctionKeys() {
-        AlertDialog.Builder(this)
-            .setItems(Array(12) { "F${it + 1}" }) { _, i -> onTyped(Keysyms.F1 + i) }
-            .show()
+        override fun onPanelText(character: Char) = onTyped(Keysyms.forChar(character.code))
+
+        override fun onPanelModifier(keyCode: Int) = modifiers.tap(keyCode)
+
+        override fun onPanelCombo(keyCodes: IntArray) {
+            val s = session ?: return
+            val keys = keyCodes.map { Keysyms.forPanelKey(it) }
+            keys.forEach { s.key(it, true) }
+            keys.reversed().forEach { s.key(it, false) }
+            modifiers.keySent()
+        }
+
+        override fun onPanelAction(action: Int) = when (action) {
+            KeyPanel.ACTION_KEYBOARD -> toggleKeyboard()
+            ACTION_FIT -> vncView.resetZoom()
+            else -> sendClipboard()
+        }
+
+        override fun onPanelExpand(expand: Boolean) {
+            if (expand) hideKeyboard()
+            keyPanel.setExpanded(expand)
+        }
     }
 
     /** Puts the phone's clipboard on the server's clipboard (paste it there with Ctrl+V). */
@@ -174,11 +189,15 @@ class VncActivity : ComponentActivity(), VncView.Listener {
     private fun toggleKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java)
         val visible = ViewCompat.getRootWindowInsets(vncView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        if (visible) imm.hideSoftInputFromWindow(vncView.windowToken, 0)
+        if (visible) hideKeyboard()
         else {
             vncView.requestFocus()
             imm.showSoftInput(vncView, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(vncView.windowToken, 0)
     }
 
     // --- VncView.Listener ---
@@ -191,21 +210,17 @@ class VncActivity : ComponentActivity(), VncView.Listener {
         session?.key(keysym, down)
     }
 
-    /** One key press, wrapped in the sticky CTRL/ALT if they are on. */
+    /** One key press, wrapped in the panel's modifiers that are on. */
     override fun onTyped(keysym: Int) {
         val s = session ?: return
-        if (ctrl) s.key(Keysyms.CONTROL_L, true)
-        if (alt) s.key(Keysyms.ALT_L, true)
-        s.key(keysym, true)
-        s.key(keysym, false)
-        if (alt) s.key(Keysyms.ALT_L, false)
-        if (ctrl) s.key(Keysyms.CONTROL_L, false)
-        if (ctrl || alt) {
-            ctrl = false
-            alt = false
-            SessionUi.setToggled(ctrlKey, false)
-            SessionUi.setToggled(altKey, false)
-        }
+        val held = modifiers.active.map { Keysyms.forKeyCode(it) }
+        // Shift+letter is the capital's keysym; servers type the keysym, not the key
+        val key = if (Keysyms.SHIFT_L in held && keysym in 'a'.code..'z'.code) keysym - 32 else keysym
+        held.forEach { s.key(it, true) }
+        s.key(key, true)
+        s.key(key, false)
+        held.reversed().forEach { s.key(it, false) }
+        modifiers.keySent()
     }
 
     private fun closeSession() {
@@ -225,5 +240,10 @@ class VncActivity : ComponentActivity(), VncView.Listener {
             RemoteSessions.unregister(this, it)
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val ACTION_FIT = KeyPanel.ACTION_CUSTOM
+        const val ACTION_CLIPBOARD = KeyPanel.ACTION_CUSTOM + 1
     }
 }

@@ -7,33 +7,33 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.freerdp.freerdpcore.R as CoreR
+import com.freerdp.freerdpcore.presentation.KeyPanel
+import com.freerdp.freerdpcore.presentation.KeyPanel.Key
 import com.mremotedroid.app.R
 import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.data.settings.SnippetStore
 import com.mremotedroid.app.remote.SessionUi
+import com.mremotedroid.app.remote.StickyModifiers
 import com.mremotedroid.app.remote.RemoteSessions
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -41,15 +41,14 @@ import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import kotlinx.coroutines.launch
 
-/** The window of one SSH session: a terminal plus a row of keys phones lack. */
+/** The window of one SSH session: a terminal plus the keys phones lack. */
 class SshActivity : ComponentActivity() {
 
     private lateinit var terminalView: TerminalView
     private var session: SshSession? = null
-    private var ctrlDown = false
-    private var altDown = false
-    private lateinit var ctrlKey: TextView
-    private lateinit var altKey: TextView
+    private lateinit var keyPanel: KeyPanel
+    private val modifiers = StickyModifiers { keyPanel }
+    private var imeShown = false
     private var promptDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,7 +117,8 @@ class SshActivity : ComponentActivity() {
             keepScreenOn = false
         }
         root.addView(terminalView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(buildKeys(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
+        keyPanel = buildKeys()
+        root.addView(keyPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // stay clear of system bars, the cutout and the on-screen keyboard
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -127,48 +127,83 @@ class SshActivity : ComponentActivity() {
                     WindowInsetsCompat.Type.ime()
             )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // both would leave no room for the session
+            val ime = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (ime && !imeShown) keyPanel.setExpanded(false)
+            imeShown = ime
             WindowInsetsCompat.CONSUMED
         }
         return root
     }
 
-    private fun buildKeys(): View = SessionUi.keyRow(this) {
-        fun k(label: String, onClick: () -> Unit) = key(label) { onClick(); terminalView.requestFocus() }
-        k("⌨") { toggleKeyboard() }
-        k("⚡") { showSnippets() }
-        k("ESC") { sendKey(KeyEvent.KEYCODE_ESCAPE) }
-        k("TAB") { sendKey(KeyEvent.KEYCODE_TAB) }
-        ctrlKey = k("CTRL") { ctrlDown = !ctrlDown; updateModifiers() }
-        altKey = k("ALT") { altDown = !altDown; updateModifiers() }
-        k("←") { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) }
-        k("↑") { sendKey(KeyEvent.KEYCODE_DPAD_UP) }
-        k("↓") { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        k("→") { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        k("HOME") { sendKey(KeyEvent.KEYCODE_MOVE_HOME) }
-        k("END") { sendKey(KeyEvent.KEYCODE_MOVE_END) }
-        k("PGUP") { sendKey(KeyEvent.KEYCODE_PAGE_UP) }
-        k("PGDN") { sendKey(KeyEvent.KEYCODE_PAGE_DOWN) }
-        listOf("|", "/", "-", "~", "_", "\\").forEach { c ->
-            k(c) { session?.terminal?.writeCodePoint(false, c.codePointAt(0)) }
+    private fun buildKeys(): KeyPanel {
+        val nav = listOf(
+            Key.key(KeyEvent.KEYCODE_INSERT, "Ins"), Key.key(KeyEvent.KEYCODE_MOVE_HOME, "Home"),
+            Key.key(KeyEvent.KEYCODE_PAGE_UP, "PgUp"), KeyPanel.backspace(), KeyPanel.up(), KeyPanel.enter(),
+            Key.key(KeyEvent.KEYCODE_FORWARD_DEL, "Del"), Key.key(KeyEvent.KEYCODE_MOVE_END, "End"),
+            Key.key(KeyEvent.KEYCODE_PAGE_DOWN, "PgDn"), KeyPanel.left(), KeyPanel.down(), KeyPanel.right()
+        )
+        val combos = "CDZLRAEWUKXO".map { c ->
+            Key.combo("Ctrl+$c", KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_A + (c - 'A'))
         }
-        k("F1-F12") { showFunctionKeys() }
+        return KeyPanel(this).apply {
+            setKeys(
+                listOf(
+                    Key.key(KeyEvent.KEYCODE_ESCAPE, "Esc"), Key.key(KeyEvent.KEYCODE_TAB, "Tab"),
+                    Key.modifier(KeyEvent.KEYCODE_CTRL_LEFT, "Ctrl"), Key.modifier(KeyEvent.KEYCODE_ALT_LEFT, "Alt"),
+                    KeyPanel.up(), KeyPanel.down(),
+                    Key.action(ACTION_SNIPPETS, R.drawable.ic_key_snippets, R.string.snippets_title),
+                    Key.action(KeyPanel.ACTION_KEYBOARD, CoreR.drawable.ic_key_keyboard, CoreR.string.key_panel_keyboard)
+                ),
+                listOf(
+                    KeyPanel.Tab(getString(CoreR.string.key_panel_navigation), 6, 6, nav),
+                    KeyPanel.functionKeys(),
+                    KeyPanel.Tab("#/~", 7, 11, KeyPanel.texts("|/\\-_~\$&*(){};[]<>\"'`")),
+                    KeyPanel.Tab(getString(CoreR.string.key_panel_combos), 4, 6, combos)
+                ),
+                emptyList(), panelListener
+            )
+        }
+    }
+
+    private val panelListener = object : KeyPanel.Listener {
+        override fun onPanelKey(keyCode: Int) {
+            sendKey(keyCode)
+            terminalView.requestFocus()
+        }
+
+        // reads Ctrl/Alt through the view client, which then releases them
+        override fun onPanelText(character: Char) = terminalView.inputCodePoint(character.code, false, false)
+
+        override fun onPanelModifier(keyCode: Int) = modifiers.tap(keyCode)
+
+        // only Ctrl+letter here: the control character itself, whatever modifiers are on
+        override fun onPanelCombo(keyCodes: IntArray) {
+            session?.terminal?.writeCodePoint(false, keyCodes.last() - KeyEvent.KEYCODE_A + 1)
+            modifiers.keySent()
+        }
+
+        override fun onPanelAction(action: Int) {
+            if (action == KeyPanel.ACTION_KEYBOARD) toggleKeyboard() else showSnippets()
+        }
+
+        override fun onPanelExpand(expand: Boolean) {
+            if (expand) hideKeyboard()
+            keyPanel.setExpanded(expand)
+        }
     }
 
     private fun sendKey(keyCode: Int) {
         var meta = 0
         if (ctrlDown) meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         if (altDown) meta = meta or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         terminalView.onKeyDown(keyCode, KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
-        clearModifiers()
+        modifiers.keySent()
     }
 
-    private fun showFunctionKeys() {
-        val labels = Array(12) { "F${it + 1}" }
-        AlertDialog.Builder(this)
-            .setItems(labels) { _, i -> sendKey(KeyEvent.KEYCODE_F1 + i) }
-            .show()
-    }
+    private val ctrlDown get() = modifiers.isOn(KeyEvent.KEYCODE_CTRL_LEFT)
+    private val altDown get() = modifiers.isOn(KeyEvent.KEYCODE_ALT_LEFT)
 
     /** Saved commands: pick one to type it, or add a new one. */
     private fun showSnippets() {
@@ -214,27 +249,18 @@ class SshActivity : ComponentActivity() {
             .show()
     }
 
-    private fun updateModifiers() {
-        SessionUi.setToggled(ctrlKey, ctrlDown)
-        SessionUi.setToggled(altKey, altDown)
-    }
-
-    private fun clearModifiers() {
-        if (ctrlDown || altDown) {
-            ctrlDown = false
-            altDown = false
-            updateModifiers()
-        }
-    }
-
     private fun toggleKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java)
         val visible = ViewCompat.getRootWindowInsets(terminalView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        if (visible) imm.hideSoftInputFromWindow(terminalView.windowToken, 0)
+        if (visible) hideKeyboard()
         else {
             terminalView.requestFocus()
             imm.showSoftInput(terminalView, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(terminalView.windowToken, 0)
     }
 
     private fun confirmDisconnect() {
@@ -332,7 +358,7 @@ class SshActivity : ComponentActivity() {
 
         override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession?): Boolean {
             // the sticky CTRL/ALT apply to one character, then release
-            terminalView.post { clearModifiers() }
+            terminalView.post { modifiers.keySent() }
             return false
         }
 
@@ -347,6 +373,7 @@ class SshActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val ACTION_SNIPPETS = KeyPanel.ACTION_CUSTOM
         const val PREF_TEXT_SIZE = "text_size"
     }
 }

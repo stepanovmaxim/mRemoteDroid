@@ -15,8 +15,10 @@
     android:background="#FF000000">
 
     <!-- children are specified bottom-up so that we have a correct z-order in our final layout -->
-    <android.inputmethodservice.KeyboardView
-        android:id="@+id/extended_keyboard"
+    <!-- extra keys: right above the system keyboard, so they never cover the top of the
+         desktop; the desktop ends above them -->
+    <com.freerdp.freerdpcore.presentation.KeyPanel
+        android:id="@+id/key_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
@@ -26,7 +28,7 @@
         android:id="@+id/sessionScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_above="@+id/extended_keyboard_header"
+        android:layout_above="@id/key_panel"
         android:layout_alignWithParentIfMissing="true"
         android:layout_alignParentTop="true"
         android:drawingCacheQuality="low"
@@ -56,17 +58,6 @@
         android:layout_height="wrap_content"
         android:layout_alignBottom="@id/sessionScrollView"
         android:layout_centerHorizontal="true" />
-
-    <!-- Esc/Shift/Ctrl/Win/Alt row: sits right above the keyboard (system or extended)
-         so it never covers the top of the desktop; the desktop ends above it -->
-    <android.inputmethodservice.KeyboardView
-        android:id="@+id/extended_keyboard_header"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_above="@id/extended_keyboard"
-        android:layout_alignWithParentIfMissing="true"
-        android:layout_centerHorizontal="true"
-        android:visibility="gone" />
 
     <!-- Floating, draggable, translucent session menu button (topmost) -->
     <ImageButton

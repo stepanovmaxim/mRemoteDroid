@@ -205,4 +205,5 @@
     <string name="key_copy">Copier</string>
     <string name="key_share">Partager</string>
     <string name="sftp_folder_not_empty">Le dossier n\'est pas vide : supprimez d\'abord ses fichiers.</string>
+    <string name="vnc_send_clipboard">Envoyer le presse-papiers au serveur</string>
 </resources>

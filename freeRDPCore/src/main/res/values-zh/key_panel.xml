@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_panel_navigation">导航</string>
+    <string name="key_panel_combos">快捷键</string>
+    <string name="key_panel_keyboard">键盘</string>
+    <string name="key_panel_expand">更多按键</string>
+    <string name="key_panel_collapse">收起按键</string>
+    <string name="key_panel_up">向上</string>
+    <string name="key_panel_down">向下</string>
+    <string name="key_panel_left">向左</string>
+    <string name="key_panel_right">向右</string>
+    <string name="key_panel_enter">回车</string>
+    <string name="key_panel_backspace">退格</string>
+    <string name="key_panel_menu">上下文菜单</string>
+    <!-- the Start menu button of Windows -->
+    <string name="key_panel_start">开始</string>
+</resources>

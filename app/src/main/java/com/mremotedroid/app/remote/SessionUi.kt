@@ -2,20 +2,14 @@ package com.mremotedroid.app.remote
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Color
-import android.graphics.Typeface
 import android.text.InputType
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.TextView
+import com.freerdp.freerdpcore.presentation.KeyPanel
 import com.mremotedroid.app.R
 
-/** Dialogs and the key row shared by the SSH and VNC windows. */
+/** Dialogs shared by the SSH and VNC windows. */
 object SessionUi {
 
     /** Shows [prompt] (dismissing [previous]) and returns the new dialog, if any. */
@@ -69,36 +63,36 @@ object SessionUi {
             .show()
     }
 
-    /** A horizontally scrolling row of key buttons; [add] adds keys with `key(label) { }`. */
-    fun keyRow(activity: Activity, add: KeyRow.() -> Unit): View {
-        val row = KeyRow(activity)
-        row.add()
-        return HorizontalScrollView(activity).apply {
-            isHorizontalScrollBarEnabled = false
-            setBackgroundColor(0xFF202124.toInt())
-            addView(row.row)
-        }
-    }
-
-    class KeyRow(private val activity: Activity) {
-        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-
-        fun key(label: String, onClick: () -> Unit): TextView = TextView(activity).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            gravity = Gravity.CENTER
-            minWidth = dp(activity, 46)
-            setPadding(dp(activity, 8), 0, dp(activity, 8), 0)
-            setOnClickListener { onClick() }
-            this@KeyRow.row.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-    }
-
-    fun setToggled(key: TextView, on: Boolean) {
-        key.setBackgroundColor(if (on) 0xFF1A73E8.toInt() else Color.TRANSPARENT)
-    }
-
     fun dp(activity: Activity, v: Int) = (v * activity.resources.displayMetrics.density).toInt()
+}
+
+/**
+ * Ctrl/Alt/Shift/Win of a [KeyPanel] in sessions that add them to a key when it is sent:
+ * a tap turns one on for the next key, a second tap locks it, a third turns it off.
+ */
+class StickyModifiers(private val panel: () -> KeyPanel) {
+    private val states = mutableMapOf<Int, Int>()
+
+    /** The modifiers that are on, as KEYCODE_*_LEFT. */
+    val active: List<Int> get() = states.filterValues { it != KeyPanel.MODIFIER_OFF }.keys.toList()
+
+    fun isOn(keyCode: Int) = (states[keyCode] ?: KeyPanel.MODIFIER_OFF) != KeyPanel.MODIFIER_OFF
+
+    fun tap(keyCode: Int) = set(
+        keyCode,
+        when (states[keyCode]) {
+            KeyPanel.MODIFIER_ONCE -> KeyPanel.MODIFIER_LOCKED
+            KeyPanel.MODIFIER_LOCKED -> KeyPanel.MODIFIER_OFF
+            else -> KeyPanel.MODIFIER_ONCE
+        }
+    )
+
+    /** After a key: the ones that were on for one key go off, locked ones stay. */
+    fun keySent() = states.filterValues { it == KeyPanel.MODIFIER_ONCE }.keys.toList()
+        .forEach { set(it, KeyPanel.MODIFIER_OFF) }
+
+    private fun set(keyCode: Int, state: Int) {
+        states[keyCode] = state
+        panel().setModifierState(keyCode, state)
+    }
 }

@@ -205,4 +205,5 @@
     <string name="key_copy">Copiar</string>
     <string name="key_share">Compartir</string>
     <string name="sftp_folder_not_empty">La carpeta no está vacía: elimina primero sus archivos.</string>
+    <string name="vnc_send_clipboard">Enviar el portapapeles al servidor</string>
 </resources>

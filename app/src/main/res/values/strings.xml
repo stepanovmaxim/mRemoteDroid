@@ -214,4 +214,5 @@
     <string name="key_copy">Copy</string>
     <string name="key_share">Share</string>
     <string name="sftp_folder_not_empty">The folder is not empty: delete its files first.</string>
+    <string name="vnc_send_clipboard">Send clipboard to the server</string>
 </resources>

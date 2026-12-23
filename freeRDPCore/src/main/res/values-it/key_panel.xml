@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_panel_navigation">Navigazione</string>
+    <string name="key_panel_combos">Scorciatoie</string>
+    <string name="key_panel_keyboard">Tastiera</string>
+    <string name="key_panel_expand">Più tasti</string>
+    <string name="key_panel_collapse">Meno tasti</string>
+    <string name="key_panel_up">Su</string>
+    <string name="key_panel_down">Giù</string>
+    <string name="key_panel_left">Sinistra</string>
+    <string name="key_panel_right">Destra</string>
+    <string name="key_panel_enter">Invio</string>
+    <string name="key_panel_backspace">Backspace</string>
+    <string name="key_panel_menu">Menu contestuale</string>
+    <!-- the Start menu button of Windows -->
+    <string name="key_panel_start">Start</string>
+</resources>

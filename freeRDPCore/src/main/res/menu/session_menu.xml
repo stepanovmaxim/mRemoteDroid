@@ -15,12 +15,12 @@
         android:title="@string/menu_touch_pointer" />
     <item
         android:id="@+id/session_sys_keyboard"
-        android:icon="@drawable/icon_menu_sys_keyboard"
+        android:icon="@drawable/ic_key_keyboard"
         android:showAsAction="ifRoom"
         android:title="@string/menu_sys_keyboard" />
     <item
         android:id="@+id/session_ext_keyboard"
-        android:icon="@drawable/icon_menu_ext_keyboard"
+        android:icon="@drawable/ic_key_functions"
         android:showAsAction="ifRoom"
         android:title="@string/menu_ext_keyboard" />
     <item

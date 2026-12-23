@@ -205,4 +205,5 @@
     <string name="key_copy">Копировать</string>
     <string name="key_share">Отправить</string>
     <string name="sftp_folder_not_empty">Папка не пуста: сначала удалите файлы в ней.</string>
+    <string name="vnc_send_clipboard">Отправить буфер обмена на сервер</string>
 </resources>

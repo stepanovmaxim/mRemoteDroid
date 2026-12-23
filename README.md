@@ -11,13 +11,13 @@ An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](
 ### Protocols
 
 - 🖥️ **Built-in RDP** (FreeRDP 3.11 + OpenSSL): full-screen sessions, landscape resolution matched to the screen, fit-to-screen in portrait, pinch zoom.
-- 💻 **SSH**: terminal (xterm-256color, colors, copy and paste, pinch to change the text size), a key row with Esc/Tab/Ctrl/Alt/arrows/F1–F12, sign-in by password, keyboard-interactive or key (OpenSSH/PEM: Ed25519, ECDSA, RSA, including passphrase-protected keys), host key verification (the key is remembered and you are warned if it changes).
+- 💻 **SSH**: terminal (xterm-256color, colors, copy and paste, pinch to change the text size), a key panel with Esc/Tab/Ctrl/Alt/arrows, F1–F12, symbols and Ctrl combinations, sign-in by password, keyboard-interactive or key (OpenSSH/PEM: Ed25519, ECDSA, RSA, including passphrase-protected keys), host key verification (the key is remembered and you are warned if it changes).
 - 🖼️ **VNC**: own RFB client (3.3–3.8), VNC password, VeNCrypt with TLS (X509None/Vnc/Plain), Apple Remote Desktop; ZRLE, Hextile, RRE, CopyRect and Raw encodings; the same touch gestures as in RDP, pinch zoom; Ctrl+Alt+Del, Win, F1–F12, sending the clipboard to the server.
 
 ### Sessions
 
 - ✋ **Touch control**: tap to click, double tap to double-click, long press for right click, long press and move to drag, two fingers for the mouse wheel (the content follows your fingers). In mouse pointer mode the screen works as a touchpad: a finger anywhere moves the pointer, which reaches every corner, and clicks happen at the pointer.
-- ⌨️ **Keyboard**: Unicode input (Cyrillic and Latin regardless of the server's keyboard layout), Backspace/Enter, an Esc/Shift/Ctrl/Win/Alt row above the keyboard, and function keys. Long-press the floating button to show or hide the keyboard.
+- ⌨️ **Keyboard**: Unicode input (Cyrillic and Latin regardless of the server's keyboard layout), Backspace/Enter, a key panel above the keyboard with Esc/Tab/Ctrl/Alt/Shift/Win, navigation and function keys, digits and key combinations. Long-press the floating button to show or hide the keyboard.
 - 🔘 **Floating session menu** (draggable): mouse pointer, keyboard, function keys, rotation, fit to screen, back to the connection list, disconnect.
 - 🗔 **Several sessions at once** (up to 5): each session is a separate window with its own card in Recents. Switch through Recents, the connection list (open sessions are marked green, a tap returns to the session without reconnecting) or the notification. The server stops sending the picture to minimized sessions (Suppress Output), which saves traffic and battery. Swiping the card away closes the session.
 - 🖥️ **Dynamic resolution** (as in mstsc): when the window changes (Samsung DeX, split screen, rotation), the server adjusts the desktop resolution to it. Uses the Display Control channel, Windows 8.1 / Server 2012 R2 and later; on older servers the picture is simply scaled.
@@ -129,6 +129,7 @@ adb logcat -s FreeRDP:* GlobalApp:* com.freerdp.*:*
 
 ## Version history
 
+- **1.8.0**: new key panel in RDP, SSH and VNC sessions: one even row above the keyboard that expands into navigation keys, F1–F12, digits or symbols, and key combinations (Ctrl+Alt+Del, Alt+Tab, Win+R...). Ctrl/Alt/Shift/Win: one tap for the next key, a second tap locks, a third releases; arrows and Backspace repeat while held. Fixed: PrtSc sent the wrong key in RDP, a locked modifier stayed pressed on the server after the keyboard was closed.
 - **1.7.9**: a "Rate the app" item in the menu and on the About screen opens the Google Play page; the one-time Google Play rating dialog now appears only after 10 sessions over at least a week, and never again after that.
 - **1.7.8**: the Esc/Shift/Ctrl/Win/Alt row now sits above the keyboard instead of at the top of the screen and no longer covers the top of the desktop.
 - **1.7.7**: two fingers act as the mouse wheel, scrolling where the fingers are (or at the mouse pointer), and the content follows the fingers; a two-finger tap no longer right-clicks. The wheel of a real mouse also scrolls where the mouse is.
