@@ -61,6 +61,7 @@ An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](
 
 ## Licenses and privacy
 
+- mRemoteDroid is licensed under the [Apache License 2.0](LICENSE). The exceptions are third-party parts, which keep their own licenses: the FreeRDP Android client in `freeRDPCore/` is MPL 2.0, including the changes made to it here.
 - Third-party components and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (FreeRDP: Apache 2.0 / MPL 2.0, OpenSSL: Apache 2.0, cJSON: MIT, Jetpack/Kotlin: Apache 2.0).
 - Privacy policy: [PRIVACY.md](PRIVACY.md). The app collects nothing.
 - mRemoteDroid is an independent project. It is not affiliated with mRemoteNG and contains none of its code; the `confCons.xml` format is supported for compatibility only.

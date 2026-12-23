@@ -40,6 +40,7 @@
 
 ## Лицензии и конфиденциальность
 
+- mRemoteDroid распространяется под лицензией [Apache 2.0](LICENSE). Исключение — сторонние части, у них свои лицензии: Android-клиент FreeRDP в `freeRDPCore/` — MPL 2.0, включая сделанные здесь изменения.
 - Сторонние компоненты и их лицензии: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (FreeRDP — Apache 2.0 / MPL 2.0, OpenSSL — Apache 2.0, cJSON — MIT, Jetpack/Kotlin — Apache 2.0).
 - Политика конфиденциальности: [PRIVACY.md](PRIVACY.md) — приложение ничего не собирает.
 - mRemoteDroid — независимый проект, не связанный с mRemoteNG и не содержащий его кода; формат `confCons.xml` поддерживается только для совместимости.
