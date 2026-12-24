@@ -6,6 +6,8 @@
     <item name="session_to_list" type="id" />
     <item name="session_scale" type="id" />
     <string name="session_menu">Session menu</string>
+    <string name="quick_dial_open">Open quick buttons</string>
+    <string name="quick_dial_close">Close quick buttons</string>
     <string name="menu_mouse_pointer_on">Show mouse pointer</string>
     <string name="menu_mouse_pointer_off">Hide mouse pointer</string>
     <string name="menu_fit_screen">Fit to screen</string>

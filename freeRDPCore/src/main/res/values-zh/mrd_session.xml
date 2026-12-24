@@ -9,6 +9,8 @@
     <string name="menu_rotation_portrait">旋转：竖屏</string>
     <string name="menu_to_list">连接列表</string>
     <string name="session_menu">会话菜单</string>
+    <string name="quick_dial_open">打开快捷按钮</string>
+    <string name="quick_dial_close">关闭快捷按钮</string>
     <string name="session_connection_lost">与服务器的连接已断开</string>
     <string name="session_notification_channel">活动的 RDP 会话</string>
     <string name="session_notification_title">已连接：%1$s</string>

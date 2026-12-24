@@ -9,6 +9,8 @@
     <string name="menu_rotation_portrait">Drehung: Hochformat</string>
     <string name="menu_to_list">Zur Verbindungsliste</string>
     <string name="session_menu">Sitzungsmenü</string>
+    <string name="quick_dial_open">Schnelltasten öffnen</string>
+    <string name="quick_dial_close">Schnelltasten schließen</string>
     <string name="session_connection_lost">Die Verbindung zum Server wurde unterbrochen</string>
     <string name="session_notification_channel">Aktive RDP-Sitzung</string>
     <string name="session_notification_title">Verbunden: %1$s</string>

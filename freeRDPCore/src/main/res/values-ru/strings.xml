@@ -2,6 +2,8 @@
 <!-- Russian strings for the session screen (the rest falls back to English) -->
 <resources>
     <string name="session_menu">Меню сеанса</string>
+    <string name="quick_dial_open">Открыть быстрые кнопки</string>
+    <string name="quick_dial_close">Закрыть быстрые кнопки</string>
     <string name="menu_mouse_pointer_on">Показать курсор мыши</string>
     <string name="menu_mouse_pointer_off">Скрыть курсор мыши</string>
     <string name="menu_fit_screen">Вписать в экран</string>

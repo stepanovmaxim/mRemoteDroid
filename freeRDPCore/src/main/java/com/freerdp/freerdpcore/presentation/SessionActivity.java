@@ -32,6 +32,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
+import android.os.SystemClock;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -60,7 +61,6 @@ import android.widget.TextView;
 
 import android.text.InputType;
 import android.util.Log;
-import android.view.HapticFeedbackConstants;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -249,11 +249,13 @@ public class SessionActivity extends AppCompatActivity
 	private boolean autoFit = true;
 	private int lastFitWidth = -1;
 	private int lastFitHeight = -1;
-	private View sessionMenuButton;
+	private QuickDial quickDial;
+	private static final String PREF_DIAL_X = "dial_x";
+	private static final String PREF_DIAL_Y = "dial_y";
+	private static final String PREF_DIAL_OPEN = "dial_open";
 	private PopupWindow sessionMenuPopup;
-	private static final float FAB_IDLE_ALPHA = 0.55f;
-	// where the user dragged the menu button, relative to its place in the layout
-	private float menuButtonOffsetY = 0;
+	private long sessionMenuClosedAt = 0; // uptime
+	private long keyboardClosedAt = 0; // uptime, when closed not by our button
 
 	private LibFreeRDPBroadcastReceiver libFreeRDPBroadcastReceiver;
 	private ScrollView2D scrollView;
@@ -366,12 +368,14 @@ public class SessionActivity extends AppCompatActivity
 			    if (imeShown && !imeVisible && sysKeyboardVisible)
 			    {
 				    sysKeyboardVisible = false;
+				    keyboardClosedAt = SystemClock.uptimeMillis();
 				    if (keyPanel != null && !extKeyboardVisible)
 				    {
 					    keyPanel.setVisibility(View.GONE);
 					    // a locked Ctrl must not stay down on the server unseen
 					    keyboardMapper.clearlAllModifiers();
 				    }
+				    updateQuickDial();
 			    }
 			    // Focus returning to the session view (after the "Connecting..." dialog,
 			    // reconnecting, switching windows) can bring the IME up on its own: the
@@ -391,8 +395,9 @@ public class SessionActivity extends AppCompatActivity
 					sessionMenuPopup.dismiss();
 				else if (sysKeyboardVisible || extKeyboardVisible)
 					showKeyboard(false, false);
-				else
-					showSessionMenu(sessionMenuButton);
+				// the same Back may have just closed the keyboard on its own
+				else if (SystemClock.uptimeMillis() - keyboardClosedAt > 500)
+					showSessionMenu();
 			}
 		});
 
@@ -493,7 +498,8 @@ public class SessionActivity extends AppCompatActivity
 		mDecor = getWindow().getDecorView();
 		applyImmersive();
 
-		setupSessionMenuButton();
+		setupQuickDial();
+		updateQuickDial();
 	}
 
 	// ****************************************************************************
@@ -641,94 +647,61 @@ public class SessionActivity extends AppCompatActivity
 	// ****************************************************************************
 	// Floating session menu (replaces the action bar overflow menu)
 
-	private void setupSessionMenuButton()
+	private void setupQuickDial()
 	{
-		sessionMenuButton = findViewById(R.id.session_menu_fab);
-		final int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
-		sessionMenuButton.setOnClickListener(this::showSessionMenu);
-		((View)sessionMenuButton.getParent())
-		    .addOnLayoutChangeListener(
-		        (v, l, t, rt, b, ol, ot, ort, ob) -> placeMenuButton());
-		// draggable, so it never permanently covers part of the remote desktop
-		sessionMenuButton.setOnTouchListener(new View.OnTouchListener() {
-			private float offsetX, offsetY, downX, downY;
-			private long downTime;
-			private boolean dragging;
-
-			@Override public boolean onTouch(View v, MotionEvent e)
+		quickDial = findViewById(R.id.quick_dial);
+		quickDial.setBottomNeighbour(keyPanel);
+		final SharedPreferences prefs = getSharedPreferences("session_ui", MODE_PRIVATE);
+		quickDial.restore(prefs.getFloat(PREF_DIAL_X, 1f), prefs.getFloat(PREF_DIAL_Y, 0.5f),
+		                  prefs.getBoolean(PREF_DIAL_OPEN, false));
+		quickDial.setListener(new QuickDial.Listener() {
+			@Override public void onDialAction(int action)
 			{
-				View parent = (View)v.getParent();
-				switch (e.getActionMasked())
-				{
-					case MotionEvent.ACTION_DOWN:
-						downX = e.getRawX();
-						downY = e.getRawY();
-						offsetX = v.getX() - downX;
-						offsetY = v.getY() - downY;
-						downTime = e.getEventTime();
-						dragging = false;
-						v.setAlpha(0.9f);
-						return true;
-					case MotionEvent.ACTION_MOVE:
-						if (!dragging && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) >
-						                     touchSlop)
-							dragging = true;
-						if (dragging)
-						{
-							float x = Math.max(0, Math.min(e.getRawX() + offsetX,
-							                               parent.getWidth() - v.getWidth()));
-							float y = Math.max(0, Math.min(e.getRawY() + offsetY,
-							                               getMenuButtonBottomLimit() -
-							                                   v.getHeight()));
-							v.setX(x);
-							v.setY(y);
-							menuButtonOffsetY = v.getTranslationY();
-						}
-						return true;
-					case MotionEvent.ACTION_UP:
-						v.setAlpha(FAB_IDLE_ALPHA);
-						if (!dragging)
-						{
-							// long press = quick keyboard toggle, tap = menu
-							if (e.getEventTime() - downTime >=
-							    ViewConfiguration.getLongPressTimeout())
-							{
-								v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-								handleSessionMenuItem(R.id.session_sys_keyboard);
-							}
-							else
-								v.performClick();
-						}
-						return true;
-					case MotionEvent.ACTION_CANCEL:
-						v.setAlpha(FAB_IDLE_ALPHA);
-						return true;
-				}
-				return false;
+				if (action == QuickDial.KEYBOARD)
+					handleSessionMenuItem(R.id.session_sys_keyboard);
+				else if (action == QuickDial.POINTER)
+					handleSessionMenuItem(R.id.session_touch_pointer);
+				else if (action == QuickDial.FUNCTION_KEYS)
+					handleSessionMenuItem(R.id.session_ext_keyboard);
+				// a touch on the button of an open menu has already closed it
+				else if (quickDial.getTouchDownTime() == 0 ||
+				         sessionMenuClosedAt < quickDial.getTouchDownTime() - 50)
+					showSessionMenu();
+			}
+
+			@Override public void onDialLongPress()
+			{
+				handleSessionMenuItem(R.id.session_sys_keyboard);
+			}
+
+			@Override public void onDialChanged()
+			{
+				if (sessionMenuPopup != null)
+					sessionMenuPopup.dismiss();
+				prefs.edit()
+				    .putFloat(PREF_DIAL_X, quickDial.getPlaceX())
+				    .putFloat(PREF_DIAL_Y, quickDial.getPlaceY())
+				    .putBoolean(PREF_DIAL_OPEN, quickDial.isOpen())
+				    .apply();
 			}
 		});
 	}
 
-	/** Keeps the menu button off the key panel; without the panel it returns to its place. */
-	private void placeMenuButton()
+	/** Highlights in the ring what is switched on. */
+	private void updateQuickDial()
 	{
-		View button = sessionMenuButton;
-		float y = Math.min(button.getTop() + menuButtonOffsetY,
-		                   getMenuButtonBottomLimit() - button.getHeight());
-		button.setY(Math.max(0, y));
-	}
-
-	private int getMenuButtonBottomLimit()
-	{
-		return keyPanel.getVisibility() == View.VISIBLE
-		    ? keyPanel.getTop()
-		    : ((View)sessionMenuButton.getParent()).getHeight();
-	}
-
-	private void showSessionMenu(View anchor)
-	{
-		if (anchor == null)
+		if (quickDial == null)
 			return;
+		boolean pointerOn = touchPointerView.getVisibility() == View.VISIBLE;
+		quickDial.setActive(QuickDial.KEYBOARD, sysKeyboardVisible);
+		quickDial.setActive(QuickDial.FUNCTION_KEYS, extKeyboardVisible);
+		quickDial.setActive(QuickDial.POINTER, pointerOn);
+		quickDial.setLabel(QuickDial.POINTER, getString(pointerOn ? R.string.menu_mouse_pointer_off
+		                                                          : R.string.menu_mouse_pointer_on));
+	}
+
+	private void showSessionMenu()
+	{
 		final LinearLayout list = new LinearLayout(this);
 		list.setOrientation(LinearLayout.VERTICAL);
 		GradientDrawable bg = new GradientDrawable();
@@ -742,18 +715,15 @@ public class SessionActivity extends AppCompatActivity
 		popup.setFocusable(false);
 		popup.setOutsideTouchable(true);
 		sessionMenuPopup = popup;
+		quickDial.setActive(QuickDial.MENU, true);
+		popup.setOnDismissListener(() -> {
+			sessionMenuClosedAt = SystemClock.uptimeMillis();
+			quickDial.setActive(QuickDial.MENU, false);
+		});
 		popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
 		popup.setElevation(dp(8));
 
-		boolean pointerOn = touchPointerView.getVisibility() == View.VISIBLE;
-		addSessionMenuRow(list, popup, R.drawable.icon_menu_touch_pointer,
-		                  getString(pointerOn ? R.string.menu_mouse_pointer_off
-		                                      : R.string.menu_mouse_pointer_on),
-		                  R.id.session_touch_pointer);
-		addSessionMenuRow(list, popup, R.drawable.ic_key_keyboard,
-		                  getString(R.string.menu_sys_keyboard), R.id.session_sys_keyboard);
-		addSessionMenuRow(list, popup, R.drawable.ic_key_functions,
-		                  getString(R.string.menu_ext_keyboard), R.id.session_ext_keyboard);
+		// the keyboards and the mouse pointer are in the ring itself
 		addSessionMenuRow(list, popup, R.drawable.ic_session_rotate, getString(orientationLabel()),
 		                  R.id.session_orientation);
 		addSessionMenuRow(list, popup, R.drawable.ic_session_scale, scaleLabel(),
@@ -794,13 +764,20 @@ public class SessionActivity extends AppCompatActivity
 		popup.setWidth(pw);
 		popup.setHeight(ph);
 
-		// place it beside the button, flipping to whichever side has room
-		int[] loc = new int[2];
-		anchor.getLocationInWindow(loc);
-		int x = loc[0] - pw - dp(8);
+		// beside the button or its ring, on whichever side has room; else above or below
+		Rect dial = new Rect();
+		quickDial.getShapeInWindow(dial);
+		int x = dial.left - pw - dp(8);
+		int y = dial.centerY() - ph / 2;
 		if (x < dp(8))
-			x = loc[0] + anchor.getWidth() + dp(8);
-		int y = loc[1] + anchor.getHeight() / 2 - ph / 2;
+			x = dial.right + dp(8);
+		if (x + pw > root.getWidth() - dp(8))
+		{
+			x = Math.max(dp(8), Math.min(dial.centerX() - pw / 2, root.getWidth() - pw - dp(8)));
+			y = dial.top - ph - dp(8);
+			if (y < dp(8))
+				y = dial.bottom + dp(8);
+		}
 		y = Math.max(dp(8), Math.min(y, root.getHeight() - ph - dp(8)));
 		popup.showAtLocation(root, Gravity.NO_GRAVITY, x, y);
 	}
@@ -1047,14 +1024,8 @@ public class SessionActivity extends AppCompatActivity
 
 		applyImmersive();
 
-		// re-fit the desktop once the rotated layout is measured, and put the
-		// (possibly dragged) menu button back in its default spot
+		// re-fit the desktop once the rotated layout is measured
 		refitPending = true;
-		if (sessionMenuButton != null)
-		{
-			sessionMenuButton.setTranslationX(0);
-			sessionMenuButton.setTranslationY(0);
-		}
 	}
 
 	private void processIntent(Intent intent)
@@ -1332,6 +1303,7 @@ public class SessionActivity extends AppCompatActivity
 
 		sysKeyboardVisible = showSystemKeyboard;
 		extKeyboardVisible = showExtendedKeyboard;
+		updateQuickDial();
 	}
 
 	private void closeSessionActivity(int resultCode)
@@ -1444,17 +1416,6 @@ public class SessionActivity extends AppCompatActivity
 		}
 
 		return true;
-	}
-
-	@Override public void onBackPressed()
-	{
-		// hide keyboards (if any visible) or send alt+f4 to the session
-		if (sysKeyboardVisible || extKeyboardVisible)
-			showKeyboard(false, false);
-		else if (ApplicationSettingsActivity.getUseBackAsAltf4(this))
-		{
-			keyboardMapper.sendAltF4();
-		}
 	}
 
 	@Override public boolean onKeyLongPress(int keyCode, KeyEvent event)
@@ -1976,6 +1937,7 @@ public class SessionActivity extends AppCompatActivity
 		}
 		else
 			touchPointerView.setVisibility(View.INVISIBLE);
+		updateQuickDial();
 	}
 
 	private Point mapScreenCoordToSessionCoord(int x, int y)
@@ -2004,8 +1966,11 @@ public class SessionActivity extends AppCompatActivity
 			return;
 		float left = sessionView.getOffsetX() - scrollView.getScrollX();
 		float top = sessionView.getOffsetY() - scrollView.getScrollY();
-		touchPointerView.setBounds(left, top, left + bitmap.getWidth() * sessionView.getZoom(),
-		                           top + bitmap.getHeight() * sessionView.getZoom());
+		// the key panel covers the part of the pointer's view below the desktop
+		touchPointerView.setBounds(
+		    left, top,
+		    Math.min(scrollView.getWidth(), left + bitmap.getWidth() * sessionView.getZoom()),
+		    Math.min(scrollView.getHeight(), top + bitmap.getHeight() * sessionView.getZoom()));
 	}
 
 	private Point pointerSessionPosition()
@@ -2137,12 +2102,12 @@ public class SessionActivity extends AppCompatActivity
 					float[] tip = touchPointerView.getTipPosition();
 					final int edge = 2;
 
-					if (tip[0] >= touchPointerView.getWidth() - edge)
+					if (tip[0] >= scrollView.getWidth() - edge)
 						scrollX = SCROLLING_DISTANCE;
 					else if (tip[0] <= edge)
 						scrollX = -SCROLLING_DISTANCE;
 
-					if (tip[1] >= touchPointerView.getHeight() - edge)
+					if (tip[1] >= scrollView.getHeight() - edge)
 						scrollY = SCROLLING_DISTANCE;
 					else if (tip[1] <= edge)
 						scrollY = -SCROLLING_DISTANCE;

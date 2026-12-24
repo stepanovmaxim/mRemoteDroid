@@ -22,6 +22,8 @@
     <string name="menu_rotation_portrait">Rotazione: verticale</string>
     <string name="menu_to_list">Elenco connessioni</string>
     <string name="session_menu">Menu della sessione</string>
+    <string name="quick_dial_open">Apri pulsanti rapidi</string>
+    <string name="quick_dial_close">Chiudi pulsanti rapidi</string>
     <string name="session_connection_lost">La connessione al server è stata persa</string>
     <string name="session_notification_channel">Sessione RDP attiva</string>
     <string name="session_notification_title">Connesso: %1$s</string>

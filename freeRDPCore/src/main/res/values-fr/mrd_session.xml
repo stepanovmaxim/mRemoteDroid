@@ -9,6 +9,8 @@
     <string name="menu_rotation_portrait">Rotation : portrait</string>
     <string name="menu_to_list">Liste des connexions</string>
     <string name="session_menu">Menu de la session</string>
+    <string name="quick_dial_open">Ouvrir les boutons rapides</string>
+    <string name="quick_dial_close">Fermer les boutons rapides</string>
     <string name="session_connection_lost">La connexion au serveur a été perdue</string>
     <string name="session_notification_channel">Session RDP active</string>
     <string name="session_notification_title">Connecté : %1$s</string>
