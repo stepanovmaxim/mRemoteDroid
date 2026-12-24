@@ -10,26 +10,27 @@ An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](
 
 ### Protocols
 
-- 🖥️ **Built-in RDP** (FreeRDP 3.11 + OpenSSL): full-screen sessions, landscape resolution matched to the screen, fit-to-screen in portrait, pinch zoom.
+- 🖥️ **Built-in RDP** (FreeRDP 3.35 + OpenSSL 3.5 LTS): full-screen sessions, landscape resolution matched to the screen, fit-to-screen in portrait, pinch zoom.
 - 💻 **SSH**: terminal (xterm-256color, colors, copy and paste, pinch to change the text size), a key panel with Esc/Tab/Ctrl/Alt/arrows, F1–F12, symbols and Ctrl combinations, sign-in by password, keyboard-interactive or key (OpenSSH/PEM: Ed25519, ECDSA, RSA, including passphrase-protected keys), host key verification (the key is remembered and you are warned if it changes).
 - 🖼️ **VNC**: own RFB client (3.3–3.8), VNC password, VeNCrypt with TLS (X509None/Vnc/Plain), Apple Remote Desktop; ZRLE, Hextile, RRE, CopyRect and Raw encodings; the same touch gestures as in RDP, pinch zoom; Ctrl+Alt+Del, Win, F1–F12, sending the clipboard to the server.
 
 ### Sessions
 
 - ✋ **Touch control**: tap to click, double tap to double-click, long press for right click, long press and move to drag, two fingers for the mouse wheel (the content follows your fingers). In mouse pointer mode the screen works as a touchpad: a finger anywhere moves the pointer, which reaches every corner, and clicks happen at the pointer.
-- ⌨️ **Keyboard**: Unicode input (Cyrillic and Latin regardless of the server's keyboard layout), Backspace/Enter, a key panel above the keyboard with Esc/Tab/Ctrl/Alt/Shift/Win, navigation and function keys, digits and key combinations. Long-press the floating button to show or hide the keyboard.
+- ⌨️ **Keyboard**: Unicode input (Cyrillic and Latin regardless of the server's keyboard layout), Backspace/Enter, a key panel above the keyboard with Esc/Tab/Ctrl/Alt/Shift/Win, navigation and function keys, digits and key combinations. A physical keyboard (tablets, Samsung DeX) works with its shortcuts, arrows and function keys. Long-press the floating button to show or hide the keyboard.
 - 🔘 **Floating session menu** (draggable): mouse pointer, keyboard, function keys, rotation, fit to screen, back to the connection list, disconnect.
 - 🗔 **Several sessions at once** (up to 5): each session is a separate window with its own card in Recents. Switch through Recents, the connection list (open sessions are marked green, a tap returns to the session without reconnecting) or the notification. The server stops sending the picture to minimized sessions (Suppress Output), which saves traffic and battery. Swiping the card away closes the session.
 - 🖥️ **Dynamic resolution** (as in mstsc): when the window changes (Samsung DeX, split screen, rotation), the server adjusts the desktop resolution to it. Uses the Display Control channel, Windows 8.1 / Server 2012 R2 and later; on older servers the picture is simply scaled.
 - 🔍 **Desktop scale**: automatic by screen density (foldables, tablets) or set manually to 100–250% in the session menu and the main menu, applied on the fly (Windows 8.1 / Server 2012 R2 and later).
 - 🔄 **Own session rotation setting**: auto, landscape or portrait. Auto follows the sensor even when system auto-rotation is off; the choice is remembered.
 - 🔋 **Sessions survive a switched-off screen**: a foreground service with a notification showing the connected host or the number of open sessions.
+- ♻️ **Reconnecting**: an RDP session reconnects by itself after a network drop; SSH, VNC and SFTP windows offer "Connect again".
 - 🔊 **Sound**: on the device, on the server or off, for each connection.
 - 📁 **Shared folder**: the server sees the app's "mRemoteDroid" folder as a drive; on the phone it opens from the menu or in the Files app. No all-files access permission is required.
 
 ### Connection management
 
-- 🗂️ **Tree of folders and connections** with search and sorting.
+- 🗂️ **Tree of folders and connections** with search and sorting; nested folders, renaming, moving connections and folders.
 - 📥📤 **Import and export of mRemoteNG `confCons.xml`** (≥1.76, AES-GCM/PBKDF2; default file password `mR3m`), with passwords decrypted and encrypted.
 - 📄 **Import of `.rdp`, RDCMan `.rdg` and CSV** (the host column is required); `.rdp` files can be opened from other apps. Passwords in `.rdp` and `.rdg` files are protected by Windows (DPAPI) and are not transferred; drive redirection settings from these files are not applied.
 - 🔑 **Saved logins**: one login and password for many servers or a whole folder, changed in one place.
@@ -39,7 +40,7 @@ An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](
 
 ### SSH tools
 
-- 📁 **Files over SFTP**: browse folders on the server, download, upload (with confirmation before replacing), create folders, rename, delete; transfer progress and cancellation; works through a jump host too. Open it with "Files (SFTP)" in the SSH connection menu.
+- 📁 **Files over SFTP**: browse folders on the server, download and upload files and whole folders (with confirmation before replacing), create folders, rename, delete; transfer progress and cancellation; works through a jump host too. Open it with "Files (SFTP)" in the SSH connection menu.
 - ⚡ **Snippets**: saved commands (menu → "Snippets" or the ⚡ button in the terminal), sent to the terminal with one tap, with or without Enter.
 - 🔑 **SSH key generation** in the app: Ed25519, ECDSA P-256, RSA 3072. The public key can be copied or shared, and shown again for a saved key.
 - 🔐 **SSH tunnels**: any RDP, VNC or SSH connection can go through an SSH server from your list (jump host / bastion). The tunnel opens on connect, closes with the session and reconnects by itself after a drop. mRemoteNG's `SSHTunnelConnectionName` field in confCons.xml is imported and exported.
@@ -48,6 +49,8 @@ An RDP, SSH and VNC connection manager for Android in the spirit of [mRemoteNG](
 ### Security and compatibility
 
 - 🔐 **Passwords** are encrypted with AES-256/GCM using a key from Android Keystore; biometric unlock is optional.
+- 📜 **Server certificates** (RDP and VNC): an unknown certificate is shown once with its fingerprint and remembered, and you are warned if it changes. The check can be turned off in Settings if many of your servers have invalid certificates.
+- 💾 **Encrypted backup** of everything in one password-protected file: connections, passwords, SSH keys, saved logins, snippets, known servers and settings.
 - 🌉 **RD Gateway** with a separate gateway login.
 - 🏛️ **Older servers**: Windows Server 2008 / 2008 R2 (TLS 1.0, SHA1 certificates, RDP Security with RC4); newer servers still use TLS 1.2/1.3 and NLA.
 - 🌐 **7 interface languages**, following the system language: English, Russian, German, Spanish, French, Italian, Chinese (on Android 13+ the language can be set for the app separately).
@@ -129,6 +132,7 @@ adb logcat -s FreeRDP:* GlobalApp:* com.freerdp.*:*
 
 ## Version history
 
+- **1.9.0**: RDP and VNC server certificates are checked: an unknown one is shown once and remembered, a changed one causes a warning; the check can be turned off in the new Settings screen. RDP reconnects by itself after a network drop; "Connect again" for SSH, VNC and SFTP. Encrypted backup of connections, passwords, SSH keys, snippets and settings. Folders can be nested, renamed and moved, connections can be moved. SFTP copies whole folders. The sort order is remembered; the screen can be kept on during sessions. The biometric lock now also protects export, backup and its own switch. FreeRDP 3.35 and OpenSSL 3.5 LTS. Fixed: with a physical keyboard, Ctrl/Alt/Win shortcuts, arrows, Esc and function keys did not reach an RDP server; the SFTP progress bar stayed after an error or cancel, the SFTP connection dropped while choosing a file, crashes related to the clipboard and a mouse; clipboard text no longer gets into the system log.
 - **1.8.0**: new key panel in RDP, SSH and VNC sessions: one even row above the keyboard that expands into navigation keys, F1–F12, digits or symbols, and key combinations (Ctrl+Alt+Del, Alt+Tab, Win+R...). Ctrl/Alt/Shift/Win: one tap for the next key, a second tap locks, a third releases; arrows and Backspace repeat while held. Fixed: PrtSc sent the wrong key in RDP, a locked modifier stayed pressed on the server after the keyboard was closed.
 - **1.7.9**: a "Rate the app" item in the menu and on the About screen opens the Google Play page; the one-time Google Play rating dialog now appears only after 10 sessions over at least a week, and never again after that.
 - **1.7.8**: the Esc/Shift/Ctrl/Win/Alt row now sits above the keyboard instead of at the top of the screen and no longer covers the top of the desktop.

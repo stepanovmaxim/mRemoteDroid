@@ -16,4 +16,13 @@
     <string name="session_notification_text">La session reste connectée en arrière-plan. Touchez pour y revenir.</string>
     <string name="menu_scale_auto">Échelle : auto</string>
     <string name="menu_scale_value">Échelle : %1$d%%</string>
+    <string name="session_reconnecting">Connexion perdue. Reconnexion…</string>
+    <string name="cert_new_title">Certificat non vérifié</string>
+    <string name="cert_changed_title">Le certificat a changé</string>
+    <string name="cert_new_message">L\'identité de %1$s ne peut pas être vérifiée : son certificat est auto-signé ou provient d\'une autorité inconnue. C\'est courant pour les serveurs Windows d\'un réseau d\'entreprise.</string>
+    <string name="cert_changed_message">%1$s présente maintenant un autre certificat que celui que vous aviez accepté. Windows renouvelle son propre certificat environ tous les six mois, c\'est donc souvent sans danger, mais cela peut aussi signifier que quelqu\'un intercepte la connexion.</string>
+    <string name="cert_details">Délivré à : %1$s\nDélivré par : %2$s\nValable jusqu\'au : %3$s</string>
+    <string name="cert_settings_hint">Cette vérification peut être désactivée dans les paramètres de l\'application.</string>
+    <string name="cert_always">Toujours accepter</string>
+    <string name="cert_once">Cette fois seulement</string>
 </resources>

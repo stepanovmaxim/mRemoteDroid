@@ -210,6 +210,9 @@ public class KeyboardMapper
 	private static final int[] MODIFIER_VK = { VK_LSHIFT, VK_LCONTROL, VK_LMENU,
 		                                       VK_LWIN | VK_EXT_KEY };
 	private final int[] modifierState = new int[4];
+	// the same modifiers held on a physical keyboard, and what the server was told
+	private final int[] heldKeys = new int[4];
+	private final boolean[] modifierDown = new boolean[4];
 
 	public void init(Context context)
 	{
@@ -299,6 +302,8 @@ public class KeyboardMapper
 	public void reset(KeyProcessingListener listener)
 	{
 		Arrays.fill(modifierState, KeyPanel.MODIFIER_OFF);
+		Arrays.fill(heldKeys, 0);
+		Arrays.fill(modifierDown, false);
 		setKeyProcessingListener(listener);
 	}
 
@@ -309,46 +314,32 @@ public class KeyboardMapper
 
 	public boolean processAndroidKeyEvent(KeyEvent event)
 	{
+		int mod = getHeldModifierIndex(event.getKeyCode());
 		switch (event.getAction())
 		{
 			// we only process down events
 			case KeyEvent.ACTION_UP:
 			{
-				return false;
+				// keys are sent as a press when they go down; only modifiers are really held
+				if (mod < 0 || heldKeys[mod] == 0)
+					return false;
+				heldKeys[mod] &= ~getHeldKeyBit(event.getKeyCode());
+				updateModifier(mod);
+				return true;
 			}
 
 			case KeyEvent.ACTION_DOWN:
 			{
-				boolean modifierActive = isModifierPressed();
-				// if a modifier is pressed we will send a VK event (if possible) so that key
-				// combinations will be recognized correctly. Otherwise we will send the unicode
-				// key. At the end we will reset all modifiers and notify our listener.
-				int vkcode = getVirtualKeyCode(event.getKeyCode());
-				if ((vkcode & KEY_FLAG_UNICODE) != 0)
-					listener.processUnicodeKey(vkcode & (~KEY_FLAG_UNICODE));
-				// if we got a valid vkcode send it - except for letters/numbers if a modifier is
-				// active
-				else if (vkcode > 0 &&
-				         (event.getMetaState() & (KeyEvent.META_ALT_ON | KeyEvent.META_SHIFT_ON |
-				                                  KeyEvent.META_SYM_ON)) == 0)
+				if (mod >= 0)
 				{
-					listener.processVirtualKey(vkcode, true);
-					listener.processVirtualKey(vkcode, false);
+					heldKeys[mod] |= getHeldKeyBit(event.getKeyCode());
+					updateModifier(mod);
+					return true;
 				}
-				else if (event.isShiftPressed() && vkcode != 0)
-				{
-					listener.processVirtualKey(VK_LSHIFT, true);
-					listener.processVirtualKey(vkcode, true);
-					listener.processVirtualKey(vkcode, false);
-					listener.processVirtualKey(VK_LSHIFT, false);
-				}
-				else if (event.getUnicodeChar() != 0)
-					listener.processUnicodeKey(event.getUnicodeChar());
-				else
+				if (!processKeyDown(event))
 					return false;
-
-				// reset any pending toggle states if a modifier was pressed
-				if (modifierActive)
+				// panel modifiers that were on for one key
+				if (isModifierPressed())
 					resetModifierKeysAfterInput(false);
 				return true;
 			}
@@ -419,17 +410,105 @@ public class KeyboardMapper
 		{
 			case KeyPanel.MODIFIER_OFF:
 				modifierState[mod] = KeyPanel.MODIFIER_ONCE;
-				listener.processVirtualKey(MODIFIER_VK[mod], true);
+				updateModifier(mod);
 				break;
 			case KeyPanel.MODIFIER_ONCE:
 				modifierState[mod] = KeyPanel.MODIFIER_LOCKED;
 				break;
 			default:
 				modifierState[mod] = KeyPanel.MODIFIER_OFF;
-				listener.processVirtualKey(MODIFIER_VK[mod], false);
+				updateModifier(mod);
 				break;
 		}
 		listener.modifiersChanged();
+	}
+
+	/**
+	 * A key of a physical keyboard (or sent as one by the on-screen keyboard). Letters, digits
+	 * and shortcuts go as keys, symbols as the character they type.
+	 */
+	private boolean processKeyDown(KeyEvent event)
+	{
+		int keyCode = event.getKeyCode();
+		if (keyCode == KeyEvent.KEYCODE_CAPS_LOCK && event.getRepeatCount() > 0)
+			return true; // holding it must not switch it back and forth
+		int unicode = event.getUnicodeChar();
+		boolean ctrl = modifierDown[MOD_CTRL] || event.isCtrlPressed();
+		boolean win = modifierDown[MOD_WIN] || event.isMetaPressed();
+		// Without Alt itself being held, Alt in the event selects a character: the right one is
+		// AltGr (@ and € on many keyboards), and it is not sent to the server on its own.
+		boolean symbol = !ctrl && !win && !modifierDown[MOD_ALT] && unicode != 0 &&
+		                 (event.isAltPressed() || event.isSymPressed());
+		int vk = symbol ? 0 : getVirtualKeyCode(keyCode);
+		if (vk == 0 && !symbol)
+			vk = getPanelVirtualKey(keyCode);
+		if (vk == 0 && !symbol && (ctrl || win || modifierDown[MOD_ALT]))
+			vk = getSymbolVirtualKey(keyCode);
+		if (vk == 0)
+		{
+			if (unicode == 0)
+				return false;
+			listener.processUnicodeKey(unicode);
+			return true;
+		}
+
+		// modifiers the event names but whose own key was not seen
+		boolean[] add = { event.isShiftPressed() && !modifierDown[MOD_SHIFT],
+			              event.isCtrlPressed() && !modifierDown[MOD_CTRL],
+			              event.isAltPressed() && !modifierDown[MOD_ALT],
+			              event.isMetaPressed() && !modifierDown[MOD_WIN] };
+		for (int i = 0; i < add.length; i++)
+			if (add[i])
+				listener.processVirtualKey(MODIFIER_VK[i], true);
+		listener.processVirtualKey(vk, true);
+		listener.processVirtualKey(vk, false);
+		for (int i = add.length - 1; i >= 0; i--)
+			if (add[i])
+				listener.processVirtualKey(MODIFIER_VK[i], false);
+		return true;
+	}
+
+	/** Lets go of modifiers held on a physical keyboard: their release may go elsewhere. */
+	public void releaseHeldKeys()
+	{
+		for (int mod = 0; mod < heldKeys.length; mod++)
+		{
+			heldKeys[mod] = 0;
+			updateModifier(mod);
+		}
+	}
+
+	/** Tells the server when a modifier, of the panel or of a keyboard, goes down or up. */
+	private void updateModifier(int mod)
+	{
+		boolean down = modifierState[mod] != KeyPanel.MODIFIER_OFF || heldKeys[mod] != 0;
+		if (down == modifierDown[mod])
+			return;
+		modifierDown[mod] = down;
+		if (listener != null)
+			listener.processVirtualKey(MODIFIER_VK[mod], down);
+	}
+
+	/** Modifier of a physical key; the right Alt is AltGr and only selects characters. */
+	private static int getHeldModifierIndex(int keyCode)
+	{
+		switch (keyCode)
+		{
+			case KeyEvent.KEYCODE_SHIFT_RIGHT:
+				return MOD_SHIFT;
+			case KeyEvent.KEYCODE_CTRL_RIGHT:
+				return MOD_CTRL;
+			case KeyEvent.KEYCODE_META_RIGHT:
+				return MOD_WIN;
+			default:
+				return getModifierIndex(keyCode);
+		}
+	}
+
+	/** Left and right keys count separately: letting go of one keeps the other. */
+	private static int getHeldKeyBit(int keyCode)
+	{
+		return getModifierIndex(keyCode) >= 0 ? 1 : 2;
 	}
 
 	public void sendAltF4()
@@ -496,6 +575,10 @@ public class KeyboardMapper
 				return VK_TAB;
 			case KeyEvent.KEYCODE_ENTER:
 				return VK_RETURN;
+			case KeyEvent.KEYCODE_NUMPAD_ENTER:
+				return VK_RETURN | VK_EXT_KEY;
+			case KeyEvent.KEYCODE_CAPS_LOCK:
+				return VK_CAPITAL;
 			case KeyEvent.KEYCODE_DEL:
 				return VK_BACK;
 			case KeyEvent.KEYCODE_FORWARD_DEL:
@@ -522,6 +605,47 @@ public class KeyboardMapper
 				return VK_SNAPSHOT | VK_EXT_KEY;
 			case KeyEvent.KEYCODE_MENU:
 				return VK_APPS | VK_EXT_KEY;
+			default:
+				return 0;
+		}
+	}
+
+	/** Keys of symbols, for shortcuts such as Ctrl+/ or Win+. */
+	private static int getSymbolVirtualKey(int keyCode)
+	{
+		switch (keyCode)
+		{
+			case KeyEvent.KEYCODE_COMMA:
+				return VK_OEM_COMMA;
+			case KeyEvent.KEYCODE_PERIOD:
+				return VK_OEM_PERIOD;
+			case KeyEvent.KEYCODE_MINUS:
+				return VK_OEM_MINUS;
+			case KeyEvent.KEYCODE_EQUALS:
+			case KeyEvent.KEYCODE_PLUS:
+				return VK_OEM_PLUS;
+			case KeyEvent.KEYCODE_SEMICOLON:
+				return VK_OEM_1;
+			case KeyEvent.KEYCODE_SLASH:
+				return VK_OEM_2;
+			case KeyEvent.KEYCODE_GRAVE:
+				return VK_OEM_3;
+			case KeyEvent.KEYCODE_LEFT_BRACKET:
+				return VK_OEM_4;
+			case KeyEvent.KEYCODE_BACKSLASH:
+				return VK_OEM_5;
+			case KeyEvent.KEYCODE_RIGHT_BRACKET:
+				return VK_OEM_6;
+			case KeyEvent.KEYCODE_APOSTROPHE:
+				return VK_OEM_7;
+			case KeyEvent.KEYCODE_NUMPAD_ADD:
+				return VK_ADD;
+			case KeyEvent.KEYCODE_NUMPAD_SUBTRACT:
+				return VK_SUBTRACT;
+			case KeyEvent.KEYCODE_NUMPAD_MULTIPLY:
+				return VK_MULTIPLY;
+			case KeyEvent.KEYCODE_NUMPAD_DIVIDE:
+				return VK_DIVIDE | VK_EXT_KEY;
 			default:
 				return 0;
 		}
@@ -563,7 +687,7 @@ public class KeyboardMapper
 			    (force && modifierState[mod] == KeyPanel.MODIFIER_LOCKED))
 			{
 				modifierState[mod] = KeyPanel.MODIFIER_OFF;
-				listener.processVirtualKey(MODIFIER_VK[mod], false);
+				updateModifier(mod);
 			}
 		}
 		listener.modifiersChanged();

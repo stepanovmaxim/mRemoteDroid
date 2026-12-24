@@ -48,6 +48,9 @@ typedef struct
 	UINT32 dispPendingHeight;
 	UINT32 dispPendingDesktopScale;
 	UINT32 dispPendingDeviceScale;
+
+	/* set while the session window is visible: long reconnect attempts wait for it */
+	HANDLE foregroundEvent;
 } androidContext;
 
 FREERDP_LOCAL BOOL android_send_monitor_layout(androidContext* afc, UINT32 width, UINT32 height,

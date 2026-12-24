@@ -20,6 +20,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_REACHABILITY, true)
         set(value) = prefs.edit().putBoolean(KEY_REACHABILITY, value).apply()
 
+    /** Name of the list's sort mode; empty = the default. */
+    var sort: String
+        get() = prefs.getString(KEY_SORT, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SORT, value).apply()
+
     /** Sessions started so far, for the rating request. */
     val launches: Int get() = prefs.getInt(KEY_LAUNCHES, 0)
 
@@ -39,6 +44,7 @@ class AppSettings(context: Context) {
     private companion object {
         const val KEY_BIOMETRIC_LOCK = "biometric_lock"
         const val KEY_REACHABILITY = "reachability"
+        const val KEY_SORT = "sort"
         const val KEY_LAUNCHES = "launches"
         const val KEY_FIRST_LAUNCH = "first_launch"
         const val KEY_REVIEW_REQUESTED = "review_requested"

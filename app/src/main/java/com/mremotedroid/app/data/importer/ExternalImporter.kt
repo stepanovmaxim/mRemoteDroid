@@ -1,10 +1,10 @@
 package com.mremotedroid.app.data.importer
 
-import android.util.Xml
 import com.mremotedroid.app.data.crypto.CredentialCrypto
 import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.data.model.Protocol
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -120,7 +120,7 @@ object ExternalImporter {
     }
 
     private fun parseXml(text: String): Element {
-        val parser = Xml.newPullParser().apply {
+        val parser = XmlPullParserFactory.newInstance().newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
             setInput(StringReader(text.trimStart('\uFEFF')))
         }

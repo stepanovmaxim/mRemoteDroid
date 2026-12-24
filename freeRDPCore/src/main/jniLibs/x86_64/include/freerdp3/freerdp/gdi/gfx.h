@@ -49,6 +49,21 @@ extern "C"
 		UINT32 outputTargetHeight;
 		BOOL windowMapped;
 		BOOL handleInUpdateSurfaceArea;
+#if defined(WITH_GFX_AV1)
+		FREERDP_AV1_CONTEXT* av1; /** @since version 3.25.0 */
+#else
+	    void* reservedAV1;
+#endif
+#if defined(WITH_GFX_AV2)
+		FREERDP_AV2_CONTEXT* av2; /** @since version 3.34.0 */
+#else
+	    void* reservedAV2;
+#endif
+#if defined(WITH_GFX_AZURE)
+		FREERDP_HEVC_CONTEXT* hevc; /** @since version 3.34.0 */
+#else
+	    void* reservedHEVC;
+#endif
 	};
 	typedef struct gdi_gfx_surface gdiGfxSurface;
 
@@ -64,6 +79,7 @@ extern "C"
 	typedef struct gdi_gfx_cache_entry gdiGfxCacheEntry;
 
 	FREERDP_API BOOL gdi_graphics_pipeline_init(rdpGdi* gdi, RdpgfxClientContext* gfx);
+
 	FREERDP_API BOOL gdi_graphics_pipeline_init_ex(rdpGdi* gdi, RdpgfxClientContext* gfx,
 	                                               pcRdpgfxMapWindowForSurface map,
 	                                               pcRdpgfxUnmapWindowForSurface unmap,

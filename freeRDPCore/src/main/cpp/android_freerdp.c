@@ -37,6 +37,7 @@
 #include <freerdp/channels/channels.h>
 #include <freerdp/client/channels.h>
 #include <freerdp/client/cmdline.h>
+#include <freerdp/client.h>
 #include <freerdp/constants.h>
 #include <freerdp/locale/keyboard.h>
 #include <freerdp/primitives.h>
@@ -59,6 +60,12 @@
 
 /* Defines the JNI version supported by this library. */
 #define FREERDP_JNI_VERSION FREERDP_VERSION_FULL
+
+#define ANDROID_RECONNECT_MAX_RETRIES 20
+#define ANDROID_RECONNECT_MAX_DELAY_MS 3000
+/* attempts made even while the session window is hidden */
+#define ANDROID_RECONNECT_BACKGROUND_RETRIES 5
+
 static UINT android_disp_caps(DispClientContext* disp, UINT32 maxNumMonitors,
                               UINT32 maxMonitorAreaFactorA, UINT32 maxMonitorAreaFactorB)
 {
@@ -251,12 +258,22 @@ static BOOL android_pre_connect(freerdp* instance)
 	if (!freerdp_settings_set_uint16(settings, FreeRDP_TLSMinVersion, 0x0301))
 		return FALSE;
 
+	/* the app shows and remembers certificates itself, so it needs the whole certificate */
+	if (!freerdp_settings_set_bool(settings, FreeRDP_CertificateCallbackPreferPEM, TRUE))
+		return FALSE;
+
+	/* A dropped network (Wi-Fi to mobile data, a short outage) reconnects by itself */
+	if (!freerdp_settings_set_bool(settings, FreeRDP_AutoReconnectionEnabled, TRUE) ||
+	    !freerdp_settings_set_uint32(settings, FreeRDP_AutoReconnectMaxRetries,
+	                                 ANDROID_RECONNECT_MAX_RETRIES))
+		return FALSE;
+
 	rc = PubSub_SubscribeChannelConnected(instance->context->pubSub,
 	                                      android_OnChannelConnectedEventHandler);
 
 	if (rc != CHANNEL_RC_OK)
 	{
-		WLog_ERR(TAG, "Could not subscribe to connect event handler [%l08X]", rc);
+		WLog_ERR(TAG, "Could not subscribe to connect event handler [%08X]", rc);
 		return FALSE;
 	}
 
@@ -265,7 +282,7 @@ static BOOL android_pre_connect(freerdp* instance)
 
 	if (rc != CHANNEL_RC_OK)
 	{
-		WLog_ERR(TAG, "Could not subscribe to disconnect event handler [%l08X]", rc);
+		WLog_ERR(TAG, "Could not subscribe to disconnect event handler [%08X]", rc);
 		return FALSE;
 	}
 
@@ -371,6 +388,17 @@ static void android_post_disconnect(freerdp* instance)
 	gdi_free(instance);
 }
 
+static void android_post_final_disconnect(freerdp* instance)
+{
+	WINPR_ASSERT(instance);
+	WINPR_ASSERT(instance->context);
+
+	PubSub_UnsubscribeChannelConnected(instance->context->pubSub,
+	                                   android_OnChannelConnectedEventHandler);
+	PubSub_UnsubscribeChannelDisconnected(instance->context->pubSub,
+	                                      android_OnChannelDisconnectedEventHandler);
+}
+
 static BOOL android_authenticate_int(freerdp* instance, char** username, char** password,
                                      char** domain, const char* cb_name)
 {
@@ -403,15 +431,23 @@ static BOOL android_authenticate_int(freerdp* instance, char** username, char** 
 	return ((res == JNI_TRUE) ? TRUE : FALSE);
 }
 
-static BOOL android_authenticate(freerdp* instance, char** username, char** password, char** domain)
+static BOOL android_authenticate_ex(freerdp* instance, char** username, char** password,
+                                    char** domain, rdp_auth_reason reason)
 {
-	return android_authenticate_int(instance, username, password, domain, "OnAuthenticate");
-}
-
-static BOOL android_gw_authenticate(freerdp* instance, char** username, char** password,
-                                    char** domain)
-{
-	return android_authenticate_int(instance, username, password, domain, "OnGatewayAuthenticate");
+	switch (reason)
+	{
+		case AUTH_NLA:
+		case AUTH_TLS:
+		case AUTH_RDP:
+			return android_authenticate_int(instance, username, password, domain, "OnAuthenticate");
+		case GW_AUTH_HTTP:
+		case GW_AUTH_RDG:
+		case GW_AUTH_RPC:
+			return android_authenticate_int(instance, username, password, domain,
+			                                "OnGatewayAuthenticate");
+		default:
+			return FALSE;
+	}
 }
 
 static DWORD android_verify_certificate_ex(freerdp* instance, const char* host, UINT16 port,
@@ -475,6 +511,33 @@ static DWORD android_verify_changed_certificate_ex(freerdp* instance, const char
 	return res;
 }
 
+static SSIZE_T android_retry_dialog(freerdp* instance, const char* what, size_t current,
+                                    void* userarg)
+{
+	WINPR_ASSERT(instance);
+	WINPR_ASSERT(what);
+	androidContext* afc = (androidContext*)instance->context;
+	WINPR_ASSERT(afc);
+
+	SSIZE_T delay = client_common_retry_dialog(instance, what, current, userarg);
+	if ((delay < 0) || (strcmp(what, "connection") != 0))
+		return delay;
+
+	if (delay > ANDROID_RECONNECT_MAX_DELAY_MS)
+		delay = ANDROID_RECONNECT_MAX_DELAY_MS;
+
+	freerdp_callback("OnReconnecting", "(J)V", (jlong)instance);
+
+	/* Out of sight the attempts would run out before the user is back, so after a few of
+	 * them wait until the window is visible again. */
+	if ((current >= ANDROID_RECONNECT_BACKGROUND_RETRIES) &&
+	    (WaitForSingleObject(afc->foregroundEvent, INFINITE) != WAIT_OBJECT_0))
+		return -1;
+	if (freerdp_get_last_error(instance->context) == FREERDP_ERROR_CONNECT_CANCELLED)
+		return -1;
+	return delay;
+}
+
 static int android_freerdp_run(freerdp* instance)
 {
 	DWORD count;
@@ -513,13 +576,16 @@ static int android_freerdp_run(freerdp* instance)
 
 		if (!freerdp_check_event_handles(context))
 		{
-			/* TODO: Auto reconnect
-			if (xf_auto_reconnect(instance))
-			    continue;
-			    */
-			WLog_ERR(TAG, "Failed to check FreeRDP file descriptor");
-			status = GetLastError();
-			break;
+			if (!client_auto_reconnect(instance))
+			{
+				WLog_ERR(TAG, "Failed to check FreeRDP file descriptor");
+				status = GetLastError();
+				if (status == CHANNEL_RC_OK)
+					status = ERROR_CONNECTION_ABORTED;
+				break;
+			}
+			freerdp_callback("OnReconnected", "(J)V", (jlong)instance);
+			continue;
 		}
 
 		if (freerdp_shall_disconnect_context(instance->context))
@@ -590,11 +656,17 @@ static BOOL android_client_new(freerdp* instance, rdpContext* context)
 	if (!android_event_queue_init(instance))
 		return FALSE;
 
+	androidContext* afc = (androidContext*)context;
+	afc->foregroundEvent = CreateEventA(NULL, TRUE, TRUE, NULL);
+	if (!afc->foregroundEvent)
+		return FALSE;
+
 	instance->PreConnect = android_pre_connect;
 	instance->PostConnect = android_post_connect;
 	instance->PostDisconnect = android_post_disconnect;
-	instance->Authenticate = android_authenticate;
-	instance->GatewayAuthenticate = android_gw_authenticate;
+	instance->PostFinalDisconnect = android_post_final_disconnect;
+	instance->RetryDialog = android_retry_dialog;
+	instance->AuthenticateEx = android_authenticate_ex;
 	instance->VerifyCertificateEx = android_verify_certificate_ex;
 	instance->VerifyChangedCertificateEx = android_verify_changed_certificate_ex;
 	instance->LogonErrorInfo = NULL;
@@ -605,6 +677,11 @@ static void android_client_free(freerdp* instance, rdpContext* context)
 {
 	if (!context)
 		return;
+
+	androidContext* afc = (androidContext*)context;
+	if (afc->foregroundEvent)
+		(void)CloseHandle(afc->foregroundEvent);
+	afc->foregroundEvent = NULL;
 
 	android_event_queue_uninit(instance);
 }
@@ -736,7 +813,10 @@ JNIEXPORT void JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_
 		 * it and wait; if it does not end, leak the context rather than free it in use. */
 		if (ctx && ctx->thread)
 		{
+			freerdp_set_last_error_log(inst->context, FREERDP_ERROR_CONNECT_CANCELLED);
 			freerdp_abort_connect_context(inst->context);
+			if (ctx->foregroundEvent)
+				(void)SetEvent(ctx->foregroundEvent);
 			if (WaitForSingleObject(ctx->thread, 20000) != WAIT_OBJECT_0)
 			{
 				WLog_ERR(TAG, "session thread still running, context not freed");
@@ -851,8 +931,15 @@ JNIEXPORT jboolean JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_free
 		return JNI_FALSE;
 	}
 
+	/* The abort keeps an existing error, so force the cancel: a running reconnect
+	 * checks for it. */
+	freerdp_set_last_error_log(inst->context, FREERDP_ERROR_CONNECT_CANCELLED);
 	if (!freerdp_abort_connect_context(inst->context))
 		return JNI_FALSE;
+
+	/* wake a reconnect that waits for the window */
+	if (ctx->foregroundEvent)
+		(void)SetEvent(ctx->foregroundEvent);
 
 	return JNI_TRUE;
 }
@@ -1020,7 +1107,6 @@ Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1clipboard_1data(
 		goto out_fail;
 	}
 
-	WLog_DBG(TAG, "send_clipboard_data: (%s)", data);
 	ret = JNI_TRUE;
 out_fail:
 
@@ -1028,6 +1114,19 @@ out_fail:
 		(*env)->ReleaseStringUTFChars(env, jdata, data);
 
 	return ret;
+}
+
+JNIEXPORT void JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1set_1foreground(
+    JNIEnv* env, jclass cls, jlong instance, jboolean foreground)
+{
+	freerdp* inst = (freerdp*)instance;
+
+	if (inst && inst->context)
+	{
+		androidContext* afc = (androidContext*)inst->context;
+		if (afc->foregroundEvent)
+			(void)(foreground ? SetEvent(afc->foregroundEvent) : ResetEvent(afc->foregroundEvent));
+	}
 }
 
 JNIEXPORT jboolean JNICALL

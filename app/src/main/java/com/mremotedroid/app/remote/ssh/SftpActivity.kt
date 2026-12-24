@@ -1,6 +1,15 @@
 package com.mremotedroid.app.remote.ssh
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import com.mremotedroid.app.launch.EmbeddedRdpLauncher
+import com.mremotedroid.app.data.db.NodeEntity
+import androidx.compose.runtime.key
+import androidx.compose.material3.Button
 import android.app.AlertDialog
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -74,22 +83,48 @@ import com.mremotedroid.app.remote.SessionUi
 import com.mremotedroid.app.ui.theme.MRemoteTheme
 import kotlinx.coroutines.launch
 
-/** File browser for one SSH connection: browse, download, upload, rename, delete. */
+/**
+ * File browser for one SSH connection: browse, download, upload, rename, delete. A window of
+ * its own like the sessions, registered with them: Android cuts the network of an app in the
+ * background, which it already is while the system file picker is open.
+ */
 class SftpActivity : ComponentActivity() {
-    private var session: SftpSession? = null
+    private val current = MutableStateFlow<SftpSession?>(null)
     private var promptDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val (node, login) = RemoteSessions.takePending(intent.getStringExtra(RemoteSessions.EXTRA_PENDING))
-            ?: run { finish(); return }
+        val pending = RemoteSessions.takePending(intent.getStringExtra(RemoteSessions.EXTRA_PENDING))
+        val existing = RemoteSessions.find(intent.dataString) as? SftpSession
+        val (node, login) = existing?.origin ?: pending ?: run { finish(); return }
+        val title = node.name.ifBlank { node.hostname }
+        if (existing != null) current.value = existing else open(node, login)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                current.collectLatest { s -> if (s != null) coroutineScope { follow(s) } }
+            }
+        }
+
+        setContent {
+            MRemoteTheme {
+                val s by current.collectAsStateWithLifecycle()
+                s?.let {
+                    // a new session starts with a clean screen
+                    key(it) { SftpScreen(it, title, onReconnect = { open(node, login) }, onClose = { finishAndRemoveTask() }) }
+                }
+            }
+        }
+    }
+
+    private fun open(node: NodeEntity, login: EmbeddedRdpLauncher.Login) {
         val title = node.name.ifBlank { node.hostname }
         val s = SftpSession(
             context = this,
             nodeId = node.id,
             title = title,
-            tag = "sftp:${node.id}",
+            tag = tagFor(node.id),
             target = SshTarget(
                 title = title,
                 host = node.hostname,
@@ -100,36 +135,48 @@ class SftpActivity : ComponentActivity() {
             ),
             jump = login.tunnel
         )
-        session = s
+        s.origin = node to login
+        RemoteSessions.register(this, s, RemoteSessions.intent(this, SftpActivity::class.java, s.tag))
+        current.value = s
         s.connect()
+    }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { s.prompt.collect { promptDialog = SessionUi.showPrompt(this@SftpActivity, s, it, promptDialog) } }
-                launch {
-                    s.message.collect { text ->
-                        if (text != null) {
-                            Toast.makeText(this@SftpActivity, text, Toast.LENGTH_LONG).show()
-                            s.message.value = null
-                        }
-                    }
+    /** Opened again from the list: this window just comes to the front. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        RemoteSessions.takePending(intent.getStringExtra(RemoteSessions.EXTRA_PENDING))
+    }
+
+    private fun CoroutineScope.follow(s: SftpSession) {
+        launch { s.prompt.collect { promptDialog = SessionUi.showPrompt(this@SftpActivity, s, it, promptDialog) } }
+        launch { s.state.collect { if (it is SftpSession.State.Ended) RemoteSessions.unregister(this@SftpActivity, s) } }
+        launch {
+            s.message.collect { text ->
+                if (text != null) {
+                    Toast.makeText(this@SftpActivity, text, Toast.LENGTH_LONG).show()
+                    s.message.value = null
                 }
             }
         }
-
-        setContent { MRemoteTheme { SftpScreen(s, title, onClose = { finish() }) } }
     }
 
     override fun onDestroy() {
         promptDialog?.dismiss()
-        if (isFinishing) session?.disconnect()
+        if (isFinishing) current.value?.let {
+            it.disconnect()
+            RemoteSessions.unregister(this, it)
+        }
         super.onDestroy()
+    }
+
+    companion object {
+        fun tagFor(nodeId: String) = "sftp:$nodeId"
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
+private fun SftpScreen(s: SftpSession, title: String, onReconnect: () -> Unit, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by s.state.collectAsStateWithLifecycle()
     val transfer by s.transfer.collectAsStateWithLifecycle()
@@ -138,12 +185,14 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
     var deleting by remember { mutableStateOf<SftpSession.Entry?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var editPath by remember { mutableStateOf(false) }
-    var overwrite by remember { mutableStateOf<Triple<String, Long, Uri>?>(null) }
+    var uploadMenu by remember { mutableStateOf(false) }
+    /** Name of what already exists, and what to do when it may be replaced. */
+    var overwrite by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val entry = downloading
         downloading = null
-        if (uri != null && entry != null) s.download(entry) { context.contentResolver.openOutputStream(uri) }
+        if (uri != null && entry != null) s.download(entry, LocalFile(context.contentResolver, uri))
     }
     fun upload(name: String, size: Long, uri: Uri) = s.upload(name, size) { context.contentResolver.openInputStream(uri) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -156,9 +205,22 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
                 if (!c.isNull(1)) size = c.getLong(1)
             }
         }
-        if (s.exists(name)) overwrite = Triple(name, size, uri) else upload(name, size, uri)
+        if (s.exists(name)) overwrite = name to { upload(name, size, uri) } else upload(name, size, uri)
     }
-    LaunchedEffect(downloading) { downloading?.let { save.launch(it.name) } }
+    val saveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val entry = downloading
+        downloading = null
+        if (uri != null && entry != null) s.downloadFolder(entry, LocalTree(context.contentResolver, uri))
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val tree = LocalTree(context.contentResolver, uri)
+        val name = tree.name
+        if (s.exists(name)) overwrite = name to { s.uploadFolder(name, tree) } else s.uploadFolder(name, tree)
+    }
+    LaunchedEffect(downloading) {
+        downloading?.let { if (it.directory) saveFolder.launch(null) else save.launch(it.name) }
+    }
 
     val ready = state as? SftpSession.State.Ready
     Scaffold(
@@ -185,8 +247,22 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
                         IconButton(onClick = { s.up() }, enabled = ready.path != "/") {
                             Icon(Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.sftp_up))
                         }
-                        IconButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = transfer == null) {
-                            Icon(Icons.Default.Upload, contentDescription = stringResource(R.string.sftp_upload))
+                        Box {
+                            IconButton(onClick = { uploadMenu = true }, enabled = transfer == null) {
+                                Icon(Icons.Default.Upload, contentDescription = stringResource(R.string.sftp_upload))
+                            }
+                            DropdownMenu(expanded = uploadMenu, onDismissRequest = { uploadMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sftp_upload_file)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null) },
+                                    onClick = { uploadMenu = false; pick.launch(arrayOf("*/*")) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.sftp_upload_folder)) },
+                                    leadingIcon = { Icon(Icons.Default.Folder, null) },
+                                    onClick = { uploadMenu = false; pickFolder.launch(null) }
+                                )
+                            }
                         }
                         IconButton(onClick = { newFolder = true }) {
                             Icon(Icons.Default.CreateNewFolder, contentDescription = stringResource(R.string.menu_new_folder))
@@ -214,7 +290,8 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
                         if (t.total > 0) {
                             LinearProgressIndicator(progress = { (t.done.toFloat() / t.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                             Text(
-                                "${Formatter.formatShortFileSize(context, t.done)} / ${Formatter.formatShortFileSize(context, t.total)}",
+                                "${Formatter.formatShortFileSize(context, t.done)} / ${Formatter.formatShortFileSize(context, t.total)}" +
+                                    if (t.files > 0) "   (${t.file}/${t.files})" else "",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         } else {
@@ -241,6 +318,7 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(st.message, style = MaterialTheme.typography.bodyLarge)
+                    Button(onClick = onReconnect) { Text(stringResource(R.string.action_reconnect)) }
                     TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) }
                 }
                 is SftpSession.State.Ready -> if (st.entries.isEmpty()) {
@@ -298,12 +376,12 @@ private fun SftpScreen(s: SftpSession, title: String, onClose: () -> Unit) {
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
-    overwrite?.let { (name, size, uri) ->
+    overwrite?.let { (name, replace) ->
         M3AlertDialog(
             onDismissRequest = { overwrite = null },
             text = { Text(stringResource(R.string.sftp_overwrite, name)) },
             confirmButton = {
-                TextButton(onClick = { upload(name, size, uri); overwrite = null }) { Text(stringResource(R.string.sftp_replace)) }
+                TextButton(onClick = { replace(); overwrite = null }) { Text(stringResource(R.string.sftp_replace)) }
             },
             dismissButton = { TextButton(onClick = { overwrite = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
@@ -350,13 +428,11 @@ private fun EntryRow(
                 Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_actions))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!entry.directory) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.sftp_download)) },
-                        leadingIcon = { Icon(Icons.Default.Download, null) },
-                        onClick = { menu = false; onDownload() }
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sftp_download)) },
+                    leadingIcon = { Icon(Icons.Default.Download, null) },
+                    onClick = { menu = false; onDownload() }
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.sftp_rename)) },
                     leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, null) },

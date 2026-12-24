@@ -1,6 +1,6 @@
 package com.mremotedroid.app.data.importer
 
-import android.util.Base64
+import java.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -56,7 +56,7 @@ object MRemoteNgCrypto {
     ): String? {
         if (encrypted.isNullOrEmpty()) return null
         return try {
-            val data = Base64.decode(encrypted, Base64.DEFAULT)
+            val data = Base64.getMimeDecoder().decode(encrypted)
             if (data.size <= SALT_LEN + NONCE_LEN) return null
             val salt = data.copyOfRange(0, SALT_LEN)
             val nonce = data.copyOfRange(SALT_LEN, SALT_LEN + NONCE_LEN)
@@ -79,7 +79,7 @@ object MRemoteNgCrypto {
     fun decryptLegacy(encrypted: String?, password: String = DEFAULT_FILE_PASSWORD): String? {
         if (encrypted.isNullOrEmpty()) return null
         return try {
-            val data = Base64.decode(encrypted, Base64.DEFAULT)
+            val data = Base64.getMimeDecoder().decode(encrypted)
             if (data.size <= 16) return null
             val key = MessageDigest.getInstance("MD5").digest(password.toByteArray(Charsets.UTF_8))
             val iv = data.copyOfRange(0, 16)
@@ -109,6 +109,6 @@ object MRemoteNgCrypto {
         cipher.updateAAD(salt)
         val cipherText = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
         val combined = salt + nonce + cipherText
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(combined)
     }
 }

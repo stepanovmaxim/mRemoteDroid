@@ -43,6 +43,9 @@ class SnippetStore private constructor(context: Context) {
         save(if (list.any { it.id == snippet.id }) list.map { if (it.id == snippet.id) snippet else it } else list + snippet)
     }
 
+    /** Puts the snippets of a backup in place of the current ones. */
+    fun replaceAll(list: List<Snippet>) = save(list)
+
     fun delete(id: String) = save(_snippets.value.filterNot { it.id == id })
 
     companion object {

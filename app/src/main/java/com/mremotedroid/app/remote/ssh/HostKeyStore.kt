@@ -14,7 +14,7 @@ import java.security.MessageDigest
  * [lastCheck] tells the prompt which case it is.
  */
 class HostKeyStore(context: Context) : HostKeyRepository {
-    private val file = File(context.filesDir, "known_hosts")
+    private val file = fileIn(context)
 
     data class Check(val host: String, val type: String, val fingerprint: String, val changed: Boolean)
 
@@ -78,6 +78,16 @@ class HostKeyStore(context: Context) : HostKeyRepository {
     companion object {
         /** One lock for every instance: terminals and tunnels share the file. */
         private val LOCK = Any()
+
+        private fun fileIn(context: Context) = File(context.filesDir, "known_hosts")
+
+        /** All trusted keys, for a backup. */
+        fun exportText(context: Context): String = synchronized(LOCK) {
+            fileIn(context).takeIf { it.exists() }?.readText().orEmpty()
+        }
+
+        /** Replaces the trusted keys with those of a backup. */
+        fun importText(context: Context, text: String) = synchronized(LOCK) { fileIn(context).writeText(text) }
 
         /** The key type is the first string inside the SSH wire-format key blob. */
         fun typeOf(key: ByteArray): String {

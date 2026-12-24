@@ -84,6 +84,12 @@ import com.freerdp.freerdpcore.domain.BookmarkBase;
 import com.freerdp.freerdpcore.domain.ConnectionReference;
 import com.freerdp.freerdpcore.domain.ManualBookmark;
 import com.freerdp.freerdpcore.services.LibFreeRDP;
+import com.freerdp.freerdpcore.services.ServerCertificates;
+import java.util.concurrent.CountDownLatch;
+import java.util.Set;
+import java.util.Locale;
+import java.util.HashSet;
+import java.security.cert.X509Certificate;
 import com.freerdp.freerdpcore.services.SessionKeepAliveService;
 import com.freerdp.freerdpcore.utils.ClipboardManagerProxy;
 import com.freerdp.freerdpcore.utils.KeyboardMapper;
@@ -123,7 +129,13 @@ public class SessionActivity extends AppCompatActivity
 	private ZoomControls zoomControls;
 	private KeyboardMapper keyboardMapper;
 
-	private AlertDialog dlgVerifyCertificate;
+	// a certificate question the native thread waits on
+	private AlertDialog certificateDialog;
+	private volatile CountDownLatch certificateLatch;
+	private volatile int certificateAnswer;
+	// accepted "only this time": a reconnect of this session does not ask again
+	private final Set<String> acceptedOnce = Collections.synchronizedSet(new HashSet<>());
+	private ProgressDialog reconnectDialog;
 	private AlertDialog dlgUserCredentials;
 	private View userCredView;
 
@@ -255,38 +267,6 @@ public class SessionActivity extends AppCompatActivity
 
 	private void createDialogs()
 	{
-		// build verify certificate dialog
-		dlgVerifyCertificate =
-		    new AlertDialog.Builder(this)
-		        .setTitle(R.string.dlg_title_verify_certificate)
-		        .setPositiveButton(android.R.string.yes,
-		                           new DialogInterface.OnClickListener() {
-			                           @Override
-			                           public void onClick(DialogInterface dialog, int which)
-			                           {
-				                           callbackDialogResult = true;
-				                           synchronized (dialog)
-				                           {
-					                           dialog.notify();
-				                           }
-			                           }
-		                           })
-		        .setNegativeButton(android.R.string.no,
-		                           new DialogInterface.OnClickListener() {
-			                           @Override
-			                           public void onClick(DialogInterface dialog, int which)
-			                           {
-				                           callbackDialogResult = false;
-				                           connectCancelledByUser = true;
-				                           synchronized (dialog)
-				                           {
-					                           dialog.notify();
-				                           }
-			                           }
-		                           })
-		        .setCancelable(false)
-		        .create();
-
 		// build the dialog
 		userCredView = getLayoutInflater().inflate(R.layout.credentials, null, true);
 		dlgUserCredentials =
@@ -364,6 +344,8 @@ public class SessionActivity extends AppCompatActivity
 		}
 
 		this.setContentView(R.layout.session);
+		if (SessionIntents.isKeepScreenOn(this))
+			getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
 		orientationMode = getSharedPreferences("session_ui", MODE_PRIVATE)
 		                      .getInt(PREF_ORIENTATION, ORIENT_AUTO);
@@ -903,6 +885,8 @@ public class SessionActivity extends AppCompatActivity
 	@Override public void onWindowFocusChanged(boolean hasFocus)
 	{
 		super.onWindowFocusChanged(hasFocus);
+		if (!hasFocus)
+			keyboardMapper.releaseHeldKeys();
 		mClipboardManager.getPrimaryClipManually();
 		// dialogs/keyboard can bring the system bars back; hide them again, and take
 		// keyboard focus back (e.g. after the "Connecting..." dialog closes)
@@ -972,7 +956,10 @@ public class SessionActivity extends AppCompatActivity
 	private void updateSuppressOutput()
 	{
 		if (session != null && sessionConnected)
+		{
+			LibFreeRDP.setForeground(session.getInstance(), activityVisible);
 			LibFreeRDP.sendSuppressOutput(session.getInstance(), !activityVisible);
+		}
 	}
 
 	@Override protected void onNewIntent(Intent intent)
@@ -1023,6 +1010,13 @@ public class SessionActivity extends AppCompatActivity
 		}
 		super.onDestroy();
 		Log.v(TAG, "Session.onDestroy");
+
+		// release a certificate question the native thread may be waiting on
+		if (certificateDialog != null)
+			certificateDialog.dismiss();
+		if (certificateLatch != null)
+			certificateLatch.countDown();
+		dismissReconnectDialog();
 
 		// Cancel running disconnect timers.
 		GlobalApp.cancelDisconnectTimer();
@@ -1480,6 +1474,14 @@ public class SessionActivity extends AppCompatActivity
 	// (like Win, Alt, Ctrl) are activated. In this case we will send the
 	// virtual key code to allow key
 	// combinations (like Win + E to open the explorer).
+	// Handled before the views see it: the scroll view would take the arrow keys and Tab
+	// would move the focus.
+	@Override public boolean dispatchKeyEvent(KeyEvent event)
+	{
+		return (session != null && keyboardMapper.processAndroidKeyEvent(event)) ||
+		    super.dispatchKeyEvent(event);
+	}
+
 	@Override public boolean onKeyDown(int keycode, KeyEvent event)
 	{
 		return keyboardMapper.processAndroidKeyEvent(event);
@@ -1719,46 +1721,76 @@ public class SessionActivity extends AppCompatActivity
 	public int OnVerifiyCertificateEx(String host, long port, String commonName, String subject,
 	                                  String issuer, String fingerprint, long flags)
 	{
-		// see if global settings says accept all
-		if (ApplicationSettingsActivity.getAcceptAllCertificates(this))
-			return 0;
+		boolean pem = (flags & LibFreeRDP.VERIFY_CERT_FLAG_FP_IS_PEM) != 0;
+		X509Certificate[] chain =
+		    pem ? ServerCertificates.parsePem(fingerprint) : new X509Certificate[0];
+		X509Certificate certificate = chain.length > 0 ? chain[0] : null;
+		String print = certificate != null ? ServerCertificates.fingerprint(certificate)
+		                                   : fingerprint.toUpperCase(Locale.ROOT);
+		String endpoint = realEndpoint(host, port);
 
-		// this is where the return code of our dialog will be stored
-		callbackDialogResult = false;
+		if (acceptedOnce.contains(endpoint + ' ' + print))
+			return CertificateDialog.ONCE;
+		ServerCertificates.Check check = ServerCertificates.check(this, endpoint, print);
+		if (check == ServerCertificates.Check.TRUSTED ||
+		    ServerCertificates.isPubliclyTrusted(
+		        chain, endpoint.substring(0, endpoint.lastIndexOf(':'))))
+			return CertificateDialog.ONCE;
 
-		// set message
-		String msg = getResources().getString(R.string.dlg_msg_verify_certificate);
-		String type = "RDP-Server";
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_GATEWAY) != 0)
-			type = "RDP-Gateway";
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_REDIRECT) != 0)
-			type = "RDP-Redirect";
-		msg += "\n\n" + type + ": " + host + ":" + port;
-
-		msg += "\n\nSubject: " + subject + "\nIssuer: " + issuer;
-
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_FP_IS_PEM) != 0)
-			msg += "\nCertificate: " + fingerprint;
+		int answer = askCertificate(endpoint, certificate, print,
+		                            check == ServerCertificates.Check.CHANGED);
+		if (answer == CertificateDialog.ALWAYS)
+			ServerCertificates.trust(this, endpoint, print);
+		else if (answer == CertificateDialog.ONCE)
+			acceptedOnce.add(endpoint + ' ' + print);
 		else
-			msg += "\nFingerprint: " + fingerprint;
-		dlgVerifyCertificate.setMessage(msg);
+		{
+			connectCancelledByUser = true;
+			return 0;
+		}
+		// accepted for this connection; remembering is up to ServerCertificates, not FreeRDP
+		return CertificateDialog.ONCE;
+	}
 
-		// start dialog in UI thread
-		uiHandler.sendMessage(Message.obtain(null, UIHandler.SHOW_DIALOG, dlgVerifyCertificate));
+	/** Through an SSH tunnel FreeRDP sees a local port: the server behind it is meant. */
+	private String realEndpoint(String host, long port)
+	{
+		Uri uri = session != null ? session.getOpenUri() : null;
+		String tunnelled = uri != null ? uri.getQueryParameter(LibFreeRDP.PARAM_ENDPOINT) : null;
+		if (tunnelled != null && "127.0.0.1".equals(host))
+			return tunnelled.toLowerCase(Locale.ROOT);
+		return ServerCertificates.endpoint(host, port);
+	}
 
-		// wait for result
+	/** Shows the question and blocks the calling (native) thread until it is answered. */
+	private int askCertificate(String server, X509Certificate certificate, String fingerprint,
+	                           boolean changed)
+	{
+		CountDownLatch latch = new CountDownLatch(1);
+		certificateAnswer = CertificateDialog.REJECT;
+		certificateLatch = latch;
+		runOnUiThread(() -> {
+			if (isFinishing() || isDestroyed())
+			{
+				latch.countDown();
+				return;
+			}
+			certificateDialog = CertificateDialog.show(
+			    this, server, certificate, fingerprint, changed, answer -> {
+				    certificateAnswer = answer;
+				    certificateDialog = null;
+				    latch.countDown();
+			    });
+		});
 		try
 		{
-			synchronized (dlgVerifyCertificate)
-			{
-				dlgVerifyCertificate.wait();
-			}
+			latch.await();
 		}
 		catch (InterruptedException e)
 		{
+			return CertificateDialog.REJECT;
 		}
-
-		return callbackDialogResult ? 1 : 0;
+		return certificateAnswer;
 	}
 
 	@Override
@@ -1767,49 +1799,56 @@ public class SessionActivity extends AppCompatActivity
 	                                        String oldSubject, String oldIssuer,
 	                                        String oldFingerprint, long flags)
 	{
-		// see if global settings says accept all
-		if (ApplicationSettingsActivity.getAcceptAllCertificates(this))
-			return 0;
+		// FreeRDP's own store is not used; ServerCertificates knows what changed
+		return OnVerifiyCertificateEx(host, port, commonName, subject, issuer, fingerprint, flags);
+	}
 
-		// this is where the return code of our dialog will be stored
-		callbackDialogResult = false;
+	/** The connection dropped and FreeRDP is trying again (native thread). */
+	@Override public void OnReconnecting()
+	{
+		runOnUiThread(() -> {
+			if (session == null || isFinishing() || isDestroyed() || reconnectDialog != null)
+				return;
+			showKeyboard(false, false);
+			reconnectDialog = new ProgressDialog(this);
+			reconnectDialog.setTitle(sessionTitle);
+			reconnectDialog.setMessage(getString(R.string.session_reconnecting));
+			reconnectDialog.setCancelable(false);
+			reconnectDialog.setButton(DialogInterface.BUTTON_NEGATIVE,
+			                          getString(R.string.menu_disconnect), (d, w) -> {
+				                          disconnectRequested = true;
+				                          if (session != null)
+					                          LibFreeRDP.disconnect(session.getInstance());
+			                          });
+			reconnectDialog.show();
+		});
+	}
 
-		// set message
-		String msg = getResources().getString(R.string.dlg_msg_verify_certificate);
-		String type = "RDP-Server";
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_GATEWAY) != 0)
-			type = "RDP-Gateway";
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_REDIRECT) != 0)
-			type = "RDP-Redirect";
-		msg += "\n\n" + type + ": " + host + ":" + port;
-		msg += "\n\nSubject: " + subject + "\nIssuer: " + issuer;
-		if ((flags & LibFreeRDP.VERIFY_CERT_FLAG_FP_IS_PEM) != 0)
-			msg += "\nCertificate: " + fingerprint;
-		else
-			msg += "\nFingerprint: " + fingerprint;
-		dlgVerifyCertificate.setMessage(msg);
+	@Override public void OnReconnected()
+	{
+		runOnUiThread(() -> {
+			dismissReconnectDialog();
+			if (session == null)
+				return;
+			// the server starts afresh: tell it the window size and visibility again
+			lastRequestedWidth = -1;
+			lastRequestedHeight = -1;
+			lastRequestedScale = -1;
+			scheduleRemoteResize(2500);
+			if (!activityVisible)
+				updateSuppressOutput();
+		});
+	}
 
-		// start dialog in UI thread
-		uiHandler.sendMessage(Message.obtain(null, UIHandler.SHOW_DIALOG, dlgVerifyCertificate));
-
-		// wait for result
-		try
-		{
-			synchronized (dlgVerifyCertificate)
-			{
-				dlgVerifyCertificate.wait();
-			}
-		}
-		catch (InterruptedException e)
-		{
-		}
-
-		return callbackDialogResult ? 1 : 0;
+	private void dismissReconnectDialog()
+	{
+		if (reconnectDialog != null)
+			reconnectDialog.dismiss();
+		reconnectDialog = null;
 	}
 
 	@Override public void OnRemoteClipboardChanged(String data)
 	{
-		Log.v(TAG, "OnRemoteClipboardChanged: " + data);
 		mClipboardManager.setClipboardData(data);
 	}
 
@@ -2020,8 +2059,9 @@ public class SessionActivity extends AppCompatActivity
 	// ClipboardManagerProxy.OnClipboardChangedListener
 	@Override public void onClipboardChanged(String data)
 	{
-		Log.v(TAG, "onClipboardChanged: " + data);
-		LibFreeRDP.sendClipboardData(session.getInstance(), data);
+		// the clipboard can change before the session starts and after it ends
+		if (session != null && sessionConnected)
+			LibFreeRDP.sendClipboardData(session.getInstance(), data);
 	}
 
 	private class UIHandler extends Handler
@@ -2232,6 +2272,8 @@ public class SessionActivity extends AppCompatActivity
 			scheduleRemoteResize(2500);
 			if (!activityVisible)
 				updateSuppressOutput();
+			// text copied before the session was up
+			mClipboardManager.getPrimaryClipManually();
 
 			if (progressDialog != null)
 			{
@@ -2267,6 +2309,7 @@ public class SessionActivity extends AppCompatActivity
 
 			// remove pending move events
 			uiHandler.removeMessages(UIHandler.SEND_MOVE_EVENT);
+			dismissReconnectDialog();
 
 			if (progressDialog != null)
 			{
@@ -2294,6 +2337,7 @@ public class SessionActivity extends AppCompatActivity
 
 			// remove pending move events
 			uiHandler.removeMessages(UIHandler.SEND_MOVE_EVENT);
+			dismissReconnectDialog();
 
 			if (progressDialog != null)
 			{

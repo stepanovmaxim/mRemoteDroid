@@ -22,6 +22,38 @@ public final class SessionIntents
 
 	private static final String PREFS = "session_ui";
 	private static final String PREF_SCALE = "desktop_scale";
+	private static final String PREF_CHECK_CERTIFICATES = "check_certificates";
+	private static final String PREF_KEEP_SCREEN_ON = "keep_screen_on";
+
+	/** Whether RDP and VNC server certificates are checked; off accepts any. */
+	public static boolean isCheckCertificates(Context context)
+	{
+		return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		    .getBoolean(PREF_CHECK_CERTIFICATES, true);
+	}
+
+	public static void setCheckCertificates(Context context, boolean check)
+	{
+		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		    .edit()
+		    .putBoolean(PREF_CHECK_CERTIFICATES, check)
+		    .apply();
+	}
+
+	/** Whether the screen stays on while a session window is open. */
+	public static boolean isKeepScreenOn(Context context)
+	{
+		return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		    .getBoolean(PREF_KEEP_SCREEN_ON, false);
+	}
+
+	public static void setKeepScreenOn(Context context, boolean on)
+	{
+		context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+		    .edit()
+		    .putBoolean(PREF_KEEP_SCREEN_ON, on)
+		    .apply();
+	}
 
 	/** The desktop scale used for every session, also changed from the session menu. */
 	public static int getDesktopScale(Context context)

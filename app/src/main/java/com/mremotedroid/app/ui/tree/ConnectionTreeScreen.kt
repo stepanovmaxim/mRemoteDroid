@@ -1,5 +1,8 @@
 package com.mremotedroid.app.ui.tree
 
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Settings
+import com.mremotedroid.app.data.repo.TreeRow
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -27,17 +30,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.StarRate
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -71,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,7 +86,6 @@ import com.mremotedroid.app.data.repo.ResolvedLogin
 import com.mremotedroid.app.launch.ActiveSessions
 import com.mremotedroid.app.launch.ConnectionShortcuts
 import com.mremotedroid.app.launch.SharedFiles
-import com.freerdp.freerdpcore.presentation.SessionIntents
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import com.mremotedroid.app.launch.EmbeddedRdpLauncher
@@ -96,7 +97,6 @@ import com.mremotedroid.app.security.BiometricGate
 import com.mremotedroid.app.launch.Reachability
 import com.mremotedroid.app.launch.RdpTunnelStart
 import com.mremotedroid.app.remote.SessionUi
-import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -113,10 +113,12 @@ fun ConnectionTreeScreen(
     onEditConnection: (nodeId: String) -> Unit,
     onCredentials: () -> Unit,
     onSnippets: () -> Unit,
+    onSettings: () -> Unit,
     onAbout: () -> Unit,
     incomingIntent: MutableStateFlow<Intent?>
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = context as? FragmentActivity
     val rows by vm.rows.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
@@ -134,10 +136,11 @@ fun ConnectionTreeScreen(
     var showFolderDialog by remember { mutableStateOf(false) }
     var folderLoginFor by remember { mutableStateOf<NodeEntity?>(null) }
     var resultText by remember { mutableStateOf<String?>(null) }
-    var showScaleDialog by remember { mutableStateOf(false) }
+    var newFolderIn by remember { mutableStateOf<NodeEntity?>(null) }
+    var renaming by remember { mutableStateOf<NodeEntity?>(null) }
+    var moving by remember { mutableStateOf<NodeEntity?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingExportPassword by remember { mutableStateOf<String?>(null) }
-    var biometricOn by remember { mutableStateOf(vm.biometricLockEnabled) }
     var tunnelStart by remember { mutableStateOf<RdpTunnelStart?>(null) }
     val showReachability by vm.showReachability.collectAsStateWithLifecycle()
     val reachable by vm.reachable.collectAsStateWithLifecycle()
@@ -145,6 +148,7 @@ fun ConnectionTreeScreen(
 
     LaunchedEffect(rows, showReachability) { vm.refreshReachability() }
     LifecycleResumeEffect(Unit) {
+        vm.reloadSettings()
         vm.refreshReachability()
         onPauseOrDispose { }
     }
@@ -153,7 +157,7 @@ fun ConnectionTreeScreen(
         vm.wake(node) { valid ->
             Toast.makeText(
                 context,
-                if (valid) context.getString(R.string.wol_sent, node.name) else context.getString(R.string.wol_bad_mac),
+                if (valid) resources.getString(R.string.wol_sent, node.name) else resources.getString(R.string.wol_bad_mac),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -201,7 +205,7 @@ fun ConnectionTreeScreen(
             if (vm.needsUnlock(login) && activity != null) {
                 BiometricGate.authenticate(
                     activity = activity,
-                    title = context.getString(R.string.unlock_title),
+                    title = resources.getString(R.string.unlock_title),
                     subtitle = node.name,
                     onSuccess = { vm.markUnlocked(); connect(node, login) },
                     onFailure = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -219,7 +223,7 @@ fun ConnectionTreeScreen(
             if (vm.needsUnlock(login) && activity != null) {
                 BiometricGate.authenticate(
                     activity = activity,
-                    title = context.getString(R.string.unlock_title),
+                    title = resources.getString(R.string.unlock_title),
                     subtitle = node.name,
                     onSuccess = { vm.markUnlocked(); open() },
                     onFailure = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -243,6 +247,18 @@ fun ConnectionTreeScreen(
                 vm.importFiles(context.contentResolver, listOf(it))
             }
         }
+    }
+
+    /** An exported file holds every password, so it is behind the same lock. */
+    fun unlockForExport(then: () -> Unit) {
+        if (!vm.locked || activity == null) return then()
+        BiometricGate.authenticate(
+            activity = activity,
+            title = resources.getString(R.string.unlock_title),
+            subtitle = resources.getString(R.string.menu_export),
+            onSuccess = { vm.markUnlocked(); then() },
+            onFailure = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        )
     }
 
     fun openSharedFolder() {
@@ -305,7 +321,7 @@ fun ConnectionTreeScreen(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_export)) },
                                 leadingIcon = { Icon(Icons.Default.Download, null) },
-                                onClick = { overflowOpen = false; showExportDialog = true }
+                                onClick = { overflowOpen = false; unlockForExport { showExportDialog = true } }
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -324,28 +340,9 @@ fun ConnectionTreeScreen(
                                 onClick = { overflowOpen = false; openSharedFolder() }
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_default_scale)) },
-                                leadingIcon = { Icon(Icons.Default.ZoomIn, null) },
-                                onClick = { overflowOpen = false; showScaleDialog = true }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_reachability)) },
-                                leadingIcon = { Icon(Icons.Default.NetworkCheck, null) },
-                                trailingIcon = { if (showReachability) Icon(Icons.Default.Check, null) },
-                                onClick = {
-                                    vm.setShowReachability(!showReachability)
-                                    overflowOpen = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_biometric)) },
-                                leadingIcon = { Icon(Icons.Default.Fingerprint, null) },
-                                trailingIcon = { if (biometricOn) Icon(Icons.Default.Check, null) },
-                                onClick = {
-                                    biometricOn = !biometricOn
-                                    vm.setBiometricLock(biometricOn)
-                                    overflowOpen = false
-                                }
+                                text = { Text(stringResource(R.string.settings_title)) },
+                                leadingIcon = { Icon(Icons.Default.Settings, null) },
+                                onClick = { overflowOpen = false; onSettings() }
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -419,8 +416,7 @@ fun ConnectionTreeScreen(
                                 onOpen = { connectWithGate(node) },
                                 onEdit = { onEditConnection(node.id) },
                                 onDelete = { vm.delete(node) },
-                                onAddHere = {},
-                                onFolderLogin = {},
+                                onMove = { moving = node },
                                 onAddShortcut = { addShortcut(node) },
                                 reach = reachable[node.id].takeIf { showReachability },
                                 tunnelName = node.sshTunnelId?.let(names::get),
@@ -443,6 +439,9 @@ fun ConnectionTreeScreen(
                             },
                             onEdit = { onEditConnection(row.node.id) },
                             onDelete = { vm.delete(row.node) },
+                            onMove = { moving = row.node },
+                            onRename = { renaming = row.node },
+                            onNewFolder = { newFolderIn = row.node },
                             onAddHere = { onAddConnection(row.node.id) },
                             onFolderLogin = { folderLoginFor = row.node },
                             onAddShortcut = { addShortcut(row.node) },
@@ -466,8 +465,27 @@ fun ConnectionTreeScreen(
         )
     }
 
-    if (showScaleDialog) {
-        DefaultScaleDialog(onDismiss = { showScaleDialog = false })
+    newFolderIn?.let { folder ->
+        TextPromptDialog(
+            title = stringResource(R.string.folder_new_inside),
+            label = stringResource(R.string.field_name),
+            onConfirm = { vm.createFolder(folder.id, it); newFolderIn = null },
+            onDismiss = { newFolderIn = null }
+        )
+    }
+
+    renaming?.let { folder ->
+        TextPromptDialog(
+            title = stringResource(R.string.sftp_rename),
+            label = stringResource(R.string.field_name),
+            initial = folder.name,
+            onConfirm = { vm.rename(folder, it); renaming = null },
+            onDismiss = { renaming = null }
+        )
+    }
+
+    moving?.let { node ->
+        MoveDialog(vm, node, onDismiss = { moving = null })
     }
 
     tunnelStart?.let { start ->
@@ -598,9 +616,12 @@ private fun TreeRowItem(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onAddHere: () -> Unit,
-    onFolderLogin: () -> Unit,
     onAddShortcut: () -> Unit,
+    onMove: () -> Unit,
+    onRename: () -> Unit = {},
+    onNewFolder: () -> Unit = {},
+    onAddHere: () -> Unit = {},
+    onFolderLogin: () -> Unit = {},
     reach: Reachability.Status? = null,
     tunnelName: String? = null,
     onWake: () -> Unit = {},
@@ -700,6 +721,16 @@ private fun TreeRowItem(
                         onClick = { menuOpen = false; onAddHere() }
                     )
                     DropdownMenuItem(
+                        text = { Text(stringResource(R.string.folder_new_inside)) },
+                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) },
+                        onClick = { menuOpen = false; onNewFolder() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sftp_rename)) },
+                        leadingIcon = { Icon(Icons.Default.Edit, null) },
+                        onClick = { menuOpen = false; onRename() }
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(R.string.folder_login)) },
                         leadingIcon = { Icon(Icons.Default.Key, null) },
                         onClick = { menuOpen = false; onFolderLogin() }
@@ -712,7 +743,7 @@ private fun TreeRowItem(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_add_shortcut)) },
-                        leadingIcon = { Icon(Icons.Default.AddToHomeScreen, null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, null) },
                         onClick = { menuOpen = false; onAddShortcut() }
                     )
                     if (node.protocol == Protocol.SSH.name) {
@@ -730,6 +761,11 @@ private fun TreeRowItem(
                         )
                     }
                 }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_move)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) },
+                    onClick = { menuOpen = false; onMove() }
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_delete)) },
                     leadingIcon = { Icon(Icons.Default.Delete, null) },
@@ -763,10 +799,11 @@ private fun TreeRowItem(
 private fun TextPromptDialog(
     title: String,
     label: String,
+    initial: String = "",
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -785,32 +822,39 @@ private fun TextPromptDialog(
     )
 }
 
+/** Picks the folder a connection or folder goes into. */
 @Composable
-private fun DefaultScaleDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var selected by remember { mutableStateOf(SessionIntents.getDesktopScale(context)) }
+private fun MoveDialog(vm: TreeViewModel, node: NodeEntity, onDismiss: () -> Unit) {
+    var targets by remember { mutableStateOf<List<TreeRow>?>(null) }
+    LaunchedEffect(node.id) { targets = vm.moveTargets(node) }
+
+    @Composable
+    fun Target(id: String?, label: String, depth: Int) {
+        val current = node.parentId == id
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !current) { vm.move(node, id); onDismiss() }
+                .padding(start = (depth * 16).dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.secondary)
+            Spacer(Modifier.width(12.dp))
+            Text(label, Modifier.weight(1f))
+            if (current) Icon(Icons.Default.Check, null)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.menu_default_scale)) },
+        title = { Text(stringResource(R.string.move_title, node.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.default_scale_hint), style = MaterialTheme.typography.bodySmall)
-                SessionIntents.SCALE_OPTIONS.forEach { option ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { selected = option },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selected == option, onClick = { selected = option })
-                        Text(if (option == 0) stringResource(R.string.scale_auto) else "$option%")
-                    }
-                }
+                Target(null, stringResource(R.string.move_top_level), 0)
+                targets?.forEach { Target(it.node.id, it.node.name, it.depth + 1) }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { SessionIntents.setDesktopScale(context, selected); onDismiss() }) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }

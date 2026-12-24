@@ -32,4 +32,13 @@
     <string name="settings_username">Nome utente</string>
     <string name="menu_scale_auto">Scala: automatica</string>
     <string name="menu_scale_value">Scala: %1$d%%</string>
+    <string name="session_reconnecting">Connessione persa. Riconnessione…</string>
+    <string name="cert_new_title">Certificato non verificato</string>
+    <string name="cert_changed_title">Il certificato è cambiato</string>
+    <string name="cert_new_message">Impossibile verificare l\'identità di %1$s: il certificato è autofirmato o proviene da un\'autorità sconosciuta. È normale per i server Windows di una rete aziendale.</string>
+    <string name="cert_changed_message">%1$s ha ora un certificato diverso da quello che avevi accettato. Windows rinnova il proprio certificato circa ogni sei mesi, quindi spesso è innocuo, ma può anche significare che qualcuno intercetta la connessione.</string>
+    <string name="cert_details">Rilasciato a: %1$s\nRilasciato da: %2$s\nValido fino al: %3$s</string>
+    <string name="cert_settings_hint">Puoi disattivare questo controllo nelle impostazioni dell\'app.</string>
+    <string name="cert_always">Accetta sempre</string>
+    <string name="cert_once">Solo questa volta</string>
 </resources>

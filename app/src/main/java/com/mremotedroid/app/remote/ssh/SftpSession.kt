@@ -1,5 +1,7 @@
 package com.mremotedroid.app.remote.ssh
 
+import android.net.Uri
+import java.io.FileNotFoundException
 import android.content.Context
 import android.util.Log
 import com.jcraft.jsch.ChannelSftp
@@ -11,7 +13,6 @@ import com.mremotedroid.app.remote.RemoteSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
-import java.io.OutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -44,7 +45,15 @@ class SftpSession(
     }
 
     /** A running upload or download; [total] is -1 when unknown. */
-    data class Transfer(val name: String, val upload: Boolean, val done: Long, val total: Long)
+    data class Transfer(
+        val name: String,
+        val upload: Boolean,
+        val done: Long,
+        val total: Long,
+        /** Position in a folder copy; [files] is 0 for a single file. */
+        val file: Int = 0,
+        val files: Int = 0
+    )
 
     private val appContext = context.applicationContext
     private val worker = Executors.newSingleThreadExecutor()
@@ -188,55 +197,170 @@ class SftpSession(
     fun exists(name: String): Boolean =
         (state.value as? State.Ready)?.entries?.any { it.name == name } == true
 
-    /** Copies the remote file [name] into [output] (closed afterwards). */
-    fun download(entry: Entry, output: () -> OutputStream?) = op(refresh = false) { channel ->
-        val out = output() ?: return@op
-        out.use { channel.get(child(entry.name), it, monitor(entry.name, upload = false, total = entry.size)) }
-        finishTransfer(entry.name)
+    /** Copies the remote file [entry] into [file], just created for it. */
+    fun download(entry: Entry, file: LocalFile) = transfer(entry.name, upload = false, total = entry.size) { channel ->
+        // Android's own Downloads app crashes when the file it has just created is deleted
+        // at once, so an empty one stays
+        fetch(channel, child(entry.name), file, deleteEmpty = false)
+        0
+    }
+
+    /** Part of a file must not pass for the whole: what isn't complete is deleted. */
+    private fun fetch(channel: ChannelSftp, path: String, file: LocalFile, deleteEmpty: Boolean) {
+        val progress = Progress()
+        var complete = false
+        try {
+            file.write().use { channel.get(path, it, progress) }
+            complete = !stopped
+        } finally {
+            if (!complete && (deleteEmpty || progress.copied > 0)) file.delete()
+        }
+    }
+
+    private fun send(channel: ChannelSftp, input: InputStream, path: String) {
+        input.use { channel.put(it, path, Progress(), ChannelSftp.OVERWRITE) }
+        if (stopped) runCatching { channel.rm(path) }
     }
 
     /** Uploads [input] (closed afterwards) as [name] into the current folder. */
-    fun upload(name: String, size: Long, input: () -> InputStream?) = op { channel ->
-        val stream = input() ?: return@op
-        stream.use { channel.put(it, child(name), monitor(name, upload = true, total = size), ChannelSftp.OVERWRITE) }
-        finishTransfer(name)
+    fun upload(name: String, size: Long, input: () -> InputStream?) = transfer(name, upload = true, total = size) { channel ->
+        send(channel, input() ?: throw FileNotFoundException(name), child(name))
+        0
+    }
+
+    /** Copies a remote folder with everything inside into the picked local folder. */
+    fun downloadFolder(entry: Entry, target: LocalTree) = transfer(entry.name, upload = false, total = -1) { channel ->
+        val folders = ArrayList<String>()
+        val files = ArrayList<Pair<String, Long>>()
+        fun walk(relative: String) {
+            if (stopped) return
+            folders += relative
+            @Suppress("UNCHECKED_CAST")
+            val list = channel.ls(child(join(entry.name, relative))) as java.util.Vector<ChannelSftp.LsEntry>
+            list.filter { it.filename != "." && it.filename != ".." }.forEach { e ->
+                val path = join(relative, e.filename)
+                // a link to a folder could lead in circles, so only links to files are followed
+                val attrs = if (e.attrs.isLink) runCatching { channel.stat(child(join(entry.name, path))) }.getOrNull() else e.attrs
+                when {
+                    attrs == null || (attrs.isDir && e.attrs.isLink) -> Unit
+                    attrs.isDir -> walk(path)
+                    attrs.isReg -> files += path to attrs.size
+                }
+            }
+        }
+        walk("")
+        val created = HashMap<String, Uri>()
+        folders.forEach { path ->
+            if (stopped) return@forEach
+            created[path] = target.createFolder(
+                if (path.isEmpty()) null else created.getValue(path.substringBeforeLast('/', "")),
+                path.substringAfterLast('/').ifEmpty { entry.name }
+            )
+        }
+        copyAll(channel, files.map { it.first }, files.sumOf { it.second }) { i ->
+            val (path, _) = files[i]
+            val file = target.createFile(created.getValue(path.substringBeforeLast('/', "")), path.substringAfterLast('/'))
+            fetch(channel, child(join(entry.name, path)), file, deleteEmpty = true)
+        }
+    }
+
+    /** Copies a picked local folder with everything inside into the current remote folder. */
+    fun uploadFolder(name: String, source: LocalTree) = transfer(name, upload = true, total = -1) { channel ->
+        val items = source.list { !stopped }
+        fun ensureFolder(path: String) {
+            if (runCatching { channel.stat(path).isDir }.getOrDefault(false)) return
+            channel.mkdir(path)
+        }
+        ensureFolder(child(name))
+        items.filter { it.directory }.forEach { if (!stopped) ensureFolder(child(join(name, it.path))) }
+        val files = items.filterNot { it.directory }
+        copyAll(channel, files.map { it.path }, files.sumOf { it.size }) { i ->
+            send(channel, source.open(files[i]), child(join(name, files[i].path)))
+        }
+    }
+
+    private fun join(folder: String, name: String) = when {
+        folder.isEmpty() -> name
+        name.isEmpty() -> folder
+        else -> "$folder/$name"
+    }
+
+    /** Copies files one by one; one that fails is counted and the others still go. */
+    private fun copyAll(channel: ChannelSftp, paths: List<String>, total: Long, copy: (Int) -> Unit): Int {
+        var failed = 0
+        paths.forEachIndexed { i, path ->
+            if (stopped) return failed
+            _transfer.value = _transfer.value?.copy(name = path, total = total, file = i + 1, files = paths.size)
+            try {
+                copy(i)
+            } catch (e: Exception) {
+                if (stopped) return failed
+                if (!channel.isConnected) throw e
+                Log.w(TAG, "file not copied", e)
+                failed++
+            }
+        }
+        return failed
     }
 
     fun cancelTransfer() {
         cancelTransfer = true
     }
 
-    private fun finishTransfer(name: String) {
-        val cancelled = cancelTransfer
-        _transfer.value = null
+    private val stopped get() = cancelTransfer || closed
+
+    /**
+     * Runs a copy with its progress shown. However it ends (done, cancelled, failed), the
+     * progress goes away and the user is told. [block] returns how many files failed.
+     */
+    private fun transfer(name: String, upload: Boolean, total: Long, block: (ChannelSftp) -> Int) = op(refresh = upload) { channel ->
         cancelTransfer = false
-        message.value = appContext.getString(if (cancelled) R.string.sftp_cancelled else R.string.sftp_done, name)
+        _transfer.value = Transfer(name, upload, 0, total)
+        try {
+            val failed = block(channel)
+            message.value = when {
+                stopped -> appContext.getString(R.string.sftp_cancelled, name)
+                failed > 0 -> appContext.getString(R.string.sftp_partly, name, failed)
+                else -> appContext.getString(R.string.sftp_done, name)
+            }
+        } catch (e: Exception) {
+            // stopping a copy halfway makes JSch or the stream complain
+            if (!cancelTransfer || !channel.isConnected) throw e
+            message.value = appContext.getString(R.string.sftp_cancelled, name)
+        } finally {
+            _transfer.value = null
+            cancelTransfer = false
+        }
     }
 
-    private fun monitor(name: String, upload: Boolean, total: Long) = object : SftpProgressMonitor {
-        private var done = 0L
-        private var shown = 0L
+    /** Adds one file's bytes to the shown transfer. */
+    private inner class Progress : SftpProgressMonitor {
+        var copied = 0L
+            private set
+        private var pending = 0L
 
         override fun init(op: Int, src: String?, dest: String?, max: Long) {
-            cancelTransfer = false
-            _transfer.value = Transfer(name, upload, 0, if (total > 0) total else max)
+            // the size of a single file may only be known now
+            _transfer.value?.let { if (it.files == 0 && it.total <= 0 && max > 0) _transfer.value = it.copy(total = max) }
         }
 
         override fun count(count: Long): Boolean {
-            done += count
-            if (done - shown > 64 * 1024) {
-                shown = done
-                _transfer.value = _transfer.value?.copy(done = done)
-            }
-            return !cancelTransfer && !closed
+            copied += count
+            pending += count
+            if (pending > 64 * 1024) flush()
+            return !stopped
         }
 
-        override fun end() {
-            _transfer.value = _transfer.value?.copy(done = done)
+        override fun end() = flush()
+
+        private fun flush() {
+            _transfer.value = _transfer.value?.let { it.copy(done = it.done + pending) }
+            pending = 0
         }
     }
 
     private fun describe(e: Exception): String = when {
+        e is FileNotFoundException -> appContext.getString(R.string.sftp_local_failed, e.message.orEmpty())
         e is SftpException && e.id == ChannelSftp.SSH_FX_PERMISSION_DENIED -> appContext.getString(R.string.sftp_denied)
         e is SftpException && e.id == ChannelSftp.SSH_FX_NO_SUCH_FILE -> appContext.getString(R.string.sftp_not_found)
         e is SftpException && e.id == ChannelSftp.SSH_FX_FAILURE ->

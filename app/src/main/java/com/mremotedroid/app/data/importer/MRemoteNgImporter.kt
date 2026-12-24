@@ -1,10 +1,10 @@
 package com.mremotedroid.app.data.importer
 
-import android.util.Xml
 import com.mremotedroid.app.data.crypto.CredentialCrypto
 import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.data.model.Protocol
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.InputStream
 import java.util.UUID
 
@@ -29,8 +29,13 @@ object MRemoteNgImporter {
         val passwordsFailed: Int
     )
 
-    fun parse(input: InputStream, filePassword: String = DEFAULT_FILE_PASSWORD): Result {
-        val parser = Xml.newPullParser().apply {
+    /** [encrypt] protects a password for storage on this device. */
+    fun parse(
+        input: InputStream,
+        filePassword: String = DEFAULT_FILE_PASSWORD,
+        encrypt: (String) -> String? = { CredentialCrypto.encrypt(it) }
+    ): Result {
+        val parser = XmlPullParserFactory.newInstance().newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
             setInput(input, null)
         }
@@ -98,14 +103,14 @@ object MRemoteNgImporter {
                                     port = attr(parser, "Port")?.toIntOrNull() ?: proto.defaultPort,
                                     username = attr(parser, "Username").orEmpty(),
                                     domain = attr(parser, "Domain").orEmpty(),
-                                    credentialBlob = plain?.let { CredentialCrypto.encrypt(it) },
+                                    credentialBlob = plain?.let(encrypt),
                                     colorDepth = parseColors(attr(parser, "Colors")),
                                     consoleSession = attr(parser, "UseConsoleSession")
                                         ?.equals("true", ignoreCase = true) ?: false,
                                     gatewayHostname = if (gatewayEnabled) attr(parser, "RDGatewayHostname").orEmpty() else "",
                                     gatewayUsername = if (gatewayOwnLogin) attr(parser, "RDGatewayUsername").orEmpty() else "",
                                     gatewayDomain = if (gatewayOwnLogin) attr(parser, "RDGatewayDomain").orEmpty() else "",
-                                    gatewayCredentialBlob = gatewayPlain?.let { CredentialCrypto.encrypt(it) },
+                                    gatewayCredentialBlob = gatewayPlain?.let(encrypt),
                                     soundMode = parseSound(attr(parser, "RedirectSound")),
                                     description = attr(parser, "Descr").orEmpty(),
                                     macAddress = attr(parser, "MacAddress").orEmpty().trim()

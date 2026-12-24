@@ -15,4 +15,13 @@
     <string name="settings_username">Имя пользователя</string>
     <string name="menu_scale_auto">Масштаб: авто</string>
     <string name="menu_scale_value">Масштаб: %1$d%%</string>
+    <string name="session_reconnecting">Связь потеряна. Переподключение…</string>
+    <string name="cert_new_title">Непроверенный сертификат</string>
+    <string name="cert_changed_title">Сертификат изменился</string>
+    <string name="cert_new_message">Не удаётся проверить подлинность %1$s: сертификат самоподписанный или выдан неизвестным центром. Для серверов Windows внутри сети компании это обычное дело.</string>
+    <string name="cert_changed_message">У %1$s теперь другой сертификат, не тот, которому вы доверяли. Windows обновляет собственный сертификат примерно раз в полгода, поэтому часто это безобидно, но может означать и перехват соединения.</string>
+    <string name="cert_details">Кому выдан: %1$s\nКем выдан: %2$s\nДействует до: %3$s</string>
+    <string name="cert_settings_hint">Эту проверку можно отключить в настройках приложения.</string>
+    <string name="cert_always">Доверять всегда</string>
+    <string name="cert_once">Только сейчас</string>
 </resources>

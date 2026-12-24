@@ -86,7 +86,7 @@ typedef struct
  *  @since version 3.3.0
  *  @{
  */
-typedef enum
+typedef enum WINPR_C23_ENUM_TYPE(uint32_t)
 {
 	WINPR_IMAGE_CMP_NO_FLAGS = 0,
 	WINPR_IMAGE_CMP_IGNORE_DEPTH = 1,
@@ -101,6 +101,7 @@ extern "C"
 {
 #endif
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_bitmap_write(const char* filename, const BYTE* data, size_t width,
 	                                 size_t height, size_t bpp);
 
@@ -117,12 +118,19 @@ extern "C"
 	 *
 	 *  @return \b >=0 for success, /b <0 for an error
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_bitmap_write_ex(const char* filename, const BYTE* data, size_t stride,
 	                                    size_t width, size_t height, size_t bpp);
+	WINPR_ATTR_NODISCARD
 	WINPR_API BYTE* winpr_bitmap_construct_header(size_t width, size_t height, size_t bpp);
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_image_write(wImage* image, const char* filename);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_image_write_ex(wImage* image, UINT32 format, const char* filename);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_image_read(wImage* image, const char* filename);
 
 	/** @brief write a bitmap to a buffer and return it
@@ -133,11 +141,13 @@ extern "C"
 	 *
 	 *  @since version 3.3.0
 	 *
-	 *  @return \b NULL in case of failure, a pointer to an allocated buffer otherwise. Use \b free
-	 * as deallocator
+	 *  @return \b nullptr in case of failure, a pointer to an allocated buffer otherwise. Use \b
+	 * free as deallocator
 	 */
 	WINPR_ATTR_MALLOC(free, 1)
 	WINPR_API void* winpr_image_write_buffer(wImage* image, UINT32 format, size_t* size);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API int winpr_image_read_buffer(wImage* image, const BYTE* buffer, size_t size);
 
 	WINPR_API void winpr_image_free(wImage* image, BOOL bFreeBuffer);
@@ -153,6 +163,7 @@ extern "C"
 	 *
 	 *  @return \b TRUE if the format is supported, \b FALSE otherwise
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL winpr_image_format_is_supported(UINT32 format);
 
 	/** @brief Return the file extension of a format
@@ -161,8 +172,9 @@ extern "C"
 	 *
 	 *  @since version 3.3.0
 	 *
-	 *  @return a extension string if format has one or \b NULL
+	 *  @return a extension string if format has one or \b nullptr
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API const char* winpr_image_format_extension(UINT32 format);
 
 	/** @brief Return the mime type of a format
@@ -171,8 +183,9 @@ extern "C"
 	 *
 	 *  @since version 3.3.0
 	 *
-	 *  @return a mime type string if format has one or \b NULL
+	 *  @return a mime type string if format has one or \b nullptr
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API const char* winpr_image_format_mime(UINT32 format);
 
 	/** @brief Check if two images are content equal
@@ -185,6 +198,7 @@ extern "C"
 	 *
 	 *  @return \b TRUE if they are equal, \b FALSE otherwise
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL winpr_image_equal(const wImage* imageA, const wImage* imageB, UINT32 flags);
 
 #ifdef __cplusplus

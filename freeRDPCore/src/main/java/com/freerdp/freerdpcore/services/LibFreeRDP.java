@@ -36,6 +36,13 @@ public class LibFreeRDP
 
 	private static final LongSparseArray<Boolean> mInstanceState = new LongSparseArray<>();
 
+	/**
+	 * Parameters of a connection URI that start with this are for the app, not FreeRDP.
+	 * PARAM_ENDPOINT is the real "host:port" behind an SSH tunnel's local port.
+	 */
+	private static final String APP_PARAM_PREFIX = "mrd-";
+	public static final String PARAM_ENDPOINT = APP_PARAM_PREFIX + "endpoint";
+
 	public static final long VERIFY_CERT_FLAG_NONE = 0x00;
 	public static final long VERIFY_CERT_FLAG_LEGACY = 0x02;
 	public static final long VERIFY_CERT_FLAG_REDIRECT = 0x10;
@@ -152,6 +159,8 @@ public class LibFreeRDP
 	                                                            boolean down);
 
 	private static native boolean freerdp_send_clipboard_data(long inst, String data);
+
+	private static native void freerdp_set_foreground(long inst, boolean foreground);
 
 	private static native boolean freerdp_send_suppress_output(long inst, boolean suppress);
 
@@ -437,6 +446,8 @@ public class LibFreeRDP
 
 		for (String key : openUri.getQueryParameterNames())
 		{
+			if (key.startsWith(APP_PARAM_PREFIX))
+				continue;
 			String value = openUri.getQueryParameter(key);
 
 			if (value.isEmpty())
@@ -517,6 +528,13 @@ public class LibFreeRDP
 		if (inst == 0)
 			return false;
 		return freerdp_send_clipboard_data(inst, data);
+	}
+
+	/** Whether the session's window is visible: a long reconnect waits for it. */
+	public static void setForeground(long inst, boolean foreground)
+	{
+		if (inst != 0)
+			freerdp_set_foreground(inst, foreground);
 	}
 
 	/** Ask the server to stop (true) or resume (false) sending graphics. */
@@ -666,6 +684,22 @@ public class LibFreeRDP
 			uiEventListener.OnGraphicsResize(width, height, bpp);
 	}
 
+	private static void OnReconnecting(long inst)
+	{
+		SessionState s = GlobalApp.getSession(inst);
+		UIEventListener uiEventListener = s != null ? s.getUIEventListener() : null;
+		if (uiEventListener != null)
+			uiEventListener.OnReconnecting();
+	}
+
+	private static void OnReconnected(long inst)
+	{
+		SessionState s = GlobalApp.getSession(inst);
+		UIEventListener uiEventListener = s != null ? s.getUIEventListener() : null;
+		if (uiEventListener != null)
+			uiEventListener.OnReconnected();
+	}
+
 	private static void OnRemoteClipboardChanged(long inst, String data)
 	{
 		SessionState s = GlobalApp.getSession(inst);
@@ -716,5 +750,10 @@ public class LibFreeRDP
 		void OnGraphicsResize(int width, int height, int bpp);
 
 		void OnRemoteClipboardChanged(String data);
+
+		/** The connection was lost and is being set up again. */
+		void OnReconnecting();
+
+		void OnReconnected();
 	}
 }

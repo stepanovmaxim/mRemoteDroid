@@ -22,9 +22,19 @@
 
 #include <freerdp/api.h>
 #include <freerdp/types.h>
+#include <freerdp/config.h>
 
 #include <freerdp/codec/color.h>
 
+#if defined(WITH_GFX_AV1)
+#include <freerdp/codec/av1.h>
+#endif
+#if defined(WITH_GFX_AV2)
+#include <freerdp/codec/av2.h>
+#endif
+#if defined(WITH_GFX_AZURE)
+#include <freerdp/codec/hevc.h>
+#endif
 #include <freerdp/codec/rfx.h>
 #include <freerdp/codec/nsc.h>
 #include <freerdp/codec/h264.h>
@@ -35,16 +45,28 @@
 
 typedef enum
 {
-	FREERDP_CODEC_INTERLEAVED = 0x00000001,
-	FREERDP_CODEC_PLANAR = 0x00000002,
-	FREERDP_CODEC_NSCODEC = 0x00000004,
-	FREERDP_CODEC_REMOTEFX = 0x00000008,
-	FREERDP_CODEC_CLEARCODEC = 0x00000010,
-	FREERDP_CODEC_ALPHACODEC = 0x00000020,
-	FREERDP_CODEC_PROGRESSIVE = 0x00000040,
-	FREERDP_CODEC_AVC420 = 0x00000080,
-	FREERDP_CODEC_AVC444 = 0x00000100,
-	FREERDP_CODEC_ALL = 0x7FFFFFFF /* C enum types are restricted to int */
+	FREERDP_CODEC_INTERLEAVED = 0x00000001u,
+	FREERDP_CODEC_PLANAR = 0x00000002u,
+	FREERDP_CODEC_NSCODEC = 0x00000004u,
+	FREERDP_CODEC_REMOTEFX = 0x00000008u,
+	FREERDP_CODEC_CLEARCODEC = 0x00000010u,
+	FREERDP_CODEC_ALPHACODEC = 0x00000020u,
+	FREERDP_CODEC_PROGRESSIVE = 0x00000040u,
+	FREERDP_CODEC_AVC420 = 0x00000080u,
+	FREERDP_CODEC_AVC444 = 0x00000100u,
+#if defined(WITH_GFX_AV1)
+	FREERDP_CODEC_AV1_I420 = 0x00000200u,
+	FREERDP_CODEC_AV1_I444 = 0x00000400u,
+#endif
+#if defined(WITH_GFX_AV2)
+	FREERDP_CODEC_AV2_I420 = 0x00000800u, /* @since version 3.34.0 */
+	FREERDP_CODEC_AV2_I444 = 0x00001000u, /* @since version 3.34.0 */
+#endif
+#if defined(WITH_GFX_AZURE)
+	FREERDP_CODEC_HEVC_I420 = 0x00002000u, /* @since version 3.34.0 */
+	FREERDP_CODEC_HEVC_I444 = 0x00004000u, /* @since version 3.34.0 */
+#endif
+	FREERDP_CODEC_ALL = 0x7FFFFFFFu /* C enum types are restricted to int */
 } FreeRDP_CodecFlags;
 
 #ifdef __cplusplus
@@ -66,31 +88,60 @@ extern "C"
 	};
 	typedef struct rdp_codecs rdpCodecs;
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL freerdp_client_codecs_prepare(rdpCodecs* codecs, UINT32 flags, UINT32 width,
 	                                               UINT32 height);
+
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL freerdp_client_codecs_reset(rdpCodecs* codecs, UINT32 flags, UINT32 width,
 	                                             UINT32 height);
 
 	/**
 	 * @brief Free a rdpCodecs instance
-	 * @param codecs A pointer to a rdpCodecs instance or NULL
+	 * @param codecs A pointer to a rdpCodecs instance or nullptr
 	 *  @since version 3.6.0
 	 */
 	FREERDP_API void freerdp_client_codecs_free(rdpCodecs* codecs);
 
 	/**
 	 * @brief Allocate a rdpCodecs instance.
-	 * @return A newly allocated instance or \b NULL in case of failure.
+	 * @return A newly allocated instance or \b nullptr in case of failure.
 	 *  @since version 3.6.0
 	 */
 	WINPR_ATTR_MALLOC(freerdp_client_codecs_free, 1)
-	FREERDP_API rdpCodecs* freerdp_client_codecs_new(UINT32 TheadingFlags);
+	FREERDP_API rdpCodecs* freerdp_client_codecs_new(UINT32 ThreadingFlags);
 
-	FREERDP_API WINPR_DEPRECATED_VAR("[since 3.6.0] Use freerdp_client_codecs_free",
-	                                 void codecs_free(rdpCodecs* codecs));
+#if !defined(WITHOUT_FREERDP_3x_DEPRECATED)
+	WINPR_DEPRECATED_VAR("[since 3.6.0] Use freerdp_client_codecs_free",
+	                     FREERDP_API void codecs_free(rdpCodecs* codecs));
 
-	FREERDP_API WINPR_DEPRECATED_VAR("[since 3.6.0] Use freerdp_client_codecs_new",
-	                                 rdpCodecs* codecs_new(rdpContext* context));
+	WINPR_DEPRECATED_VAR(
+	    "[since 3.6.0] Use freerdp_client_codecs_new",
+	    WINPR_ATTR_MALLOC(codecs_free, 1)
+	        WINPR_ATTR_NODISCARD FREERDP_API rdpCodecs* codecs_new(rdpContext* context));
+#endif
+
+	/** @brief return a string representation of the given codecid
+	 * 	 *  @param id The codec to stringify
+	 *  @return The name of the codecid
+	 *  @since version 3.18.0
+	 */
+	WINPR_ATTR_NODISCARD
+	FREERDP_API const char* freerdp_codec_id_to_str(UINT32 id);
+
+	/**  @brief Check if a given codec is supported in the build
+	 *
+	 *   @param context The RDP context to use for the check
+	 *   @param codec The codec to check
+	 *   @param encoder If encoding or decoding is required
+	 *
+	 *   @return TRUE if supported, FALSE otherwise
+	 *
+	 *   @since version 3.34.0
+	 */
+	WINPR_ATTR_NODISCARD
+	FREERDP_API BOOL freerdp_codec_supported(rdpContext* context, FreeRDP_CodecFlags codec,
+	                                         BOOL encoder);
 
 #ifdef __cplusplus
 }

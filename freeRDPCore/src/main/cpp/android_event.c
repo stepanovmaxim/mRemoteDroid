@@ -25,8 +25,14 @@
 
 BOOL android_push_event(freerdp* inst, ANDROID_EVENT* event)
 {
+	if (!inst || !inst->context || !event)
+		return FALSE;
+
 	androidContext* aCtx = (androidContext*)inst->context;
 	ANDROID_EVENT_QUEUE* queue = aCtx->event_queue;
+
+	if (!queue)
+		return FALSE;
 
 	/* Called from the Java UI thread while the session thread pops events: guard
 	 * the array (it may be realloc'ed here) against concurrent access. */
@@ -51,18 +57,11 @@ BOOL android_push_event(freerdp* inst, ANDROID_EVENT* event)
 
 	queue->events[(queue->count)++] = event;
 	LeaveCriticalSection(&queue->lock);
-	return SetEvent(queue->isSet);
-}
 
-static ANDROID_EVENT* android_peek_event(ANDROID_EVENT_QUEUE* queue)
-{
-	ANDROID_EVENT* event;
-
-	if (queue->count < 1)
-		return NULL;
-
-	event = queue->events[0];
-	return event;
+	/* the queue owns the event now, the caller must not free it */
+	if (!SetEvent(queue->isSet))
+		WLog_WARN(TAG, "SetEvent failed");
+	return TRUE;
 }
 
 static ANDROID_EVENT* android_pop_event(ANDROID_EVENT_QUEUE* queue)
@@ -250,15 +249,25 @@ static BOOL android_process_event(ANDROID_EVENT_QUEUE* queue, freerdp* inst)
 			case EVENT_TYPE_CLIPBOARD:
 			{
 				ANDROID_EVENT_CLIPBOARD* clipboard_event = (ANDROID_EVENT_CLIPBOARD*)event;
-				UINT32 formatId = ClipboardRegisterFormat(afc->clipboard, "text/plain");
 				UINT32 size = clipboard_event->data_length;
 
+				/* the server may have no clipboard channel, or it is not ready yet: the text
+				 * is offered once it is (android_cliprdr_monitor_ready) */
+				rc = TRUE;
+				if (!afc->cliprdr || !afc->clipboard)
+					break;
+
+				ClipboardLock(afc->clipboard);
+				UINT32 formatId =
+				    ClipboardRegisterFormat(afc->clipboard, "text/plain;charset=utf-8");
 				if (size)
 					ClipboardSetData(afc->clipboard, formatId, clipboard_event->data, size);
 				else
 					ClipboardEmpty(afc->clipboard);
+				ClipboardUnlock(afc->clipboard);
 
-				rc = (android_cliprdr_send_client_format_list(afc->cliprdr) == CHANNEL_RC_OK);
+				if (afc->clipboardSync)
+					rc = (android_cliprdr_send_client_format_list(afc->cliprdr) == CHANNEL_RC_OK);
 			}
 			break;
 
@@ -553,7 +562,9 @@ void android_event_queue_uninit(freerdp* inst)
 
 		if (queue->events)
 		{
-			free(queue->events);
+			for (int i = 0; i < queue->count; i++)
+				android_event_free(queue->events[i]);
+			free((void*)queue->events);
 			queue->events = NULL;
 			queue->size = 0;
 			queue->count = 0;

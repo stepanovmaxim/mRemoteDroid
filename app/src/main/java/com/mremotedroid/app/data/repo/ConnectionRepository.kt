@@ -1,5 +1,7 @@
 package com.mremotedroid.app.data.repo
 
+import androidx.room.withTransaction
+import com.mremotedroid.app.data.db.AppDatabase
 import com.mremotedroid.app.data.crypto.CredentialCrypto
 import com.mremotedroid.app.data.db.CredentialDao
 import com.mremotedroid.app.data.db.CredentialEntity
@@ -36,10 +38,9 @@ data class ResolvedLogin(
 /** The SSH server a connection is tunnelled through. */
 data class ResolvedTunnel(val node: NodeEntity, val login: ResolvedLogin)
 
-class ConnectionRepository(
-    private val dao: NodeDao,
-    private val credentials: CredentialDao
-) {
+class ConnectionRepository(private val db: AppDatabase) {
+    private val dao: NodeDao = db.nodeDao()
+    private val credentials: CredentialDao = db.credentialDao()
 
     fun observeAll(): Flow<List<NodeEntity>> = dao.observeAll()
 
@@ -136,18 +137,18 @@ class ConnectionRepository(
         dao.getById(id)?.let { dao.update(it.copy(name = name)) }
     }
 
+    /** Moves a node into [parentId] (null = top level); a folder can't go into itself. */
+    suspend fun move(id: String, parentId: String?) {
+        if (parentId in subtree(dao.getAll(), id)) return
+        dao.setParent(id, parentId)
+        if (parentId != null) dao.setExpanded(parentId, true)
+    }
+
     suspend fun setExpanded(id: String, expanded: Boolean) = dao.setExpanded(id, expanded)
 
     /** Deletes a node and, for folders, every descendant. */
     suspend fun deleteRecursive(id: String) {
-        val all = dao.getAll()
-        val byParent = all.groupBy { it.parentId }
-        val toDelete = mutableListOf<String>()
-        fun collect(nodeId: String) {
-            toDelete += nodeId
-            byParent[nodeId]?.forEach { collect(it.id) }
-        }
-        collect(id)
+        val toDelete = subtree(dao.getAll(), id).toList()
         dao.deleteByIds(toDelete)
         dao.clearTunnels(toDelete)
     }
@@ -310,9 +311,18 @@ class ConnectionRepository(
     suspend fun allNodes(): List<NodeEntity> = dao.getAll()
 
     /** Replaces the entire tree (used by import-with-replace). */
-    suspend fun replaceAll(nodes: List<NodeEntity>) {
-        val existing = dao.getAll().map { it.id }
-        dao.deleteByIds(existing)
+    suspend fun replaceAll(nodes: List<NodeEntity>) = db.withTransaction {
+        dao.deleteAll()
+        dao.upsertAll(nodes)
+    }
+
+    suspend fun allCredentials(): List<CredentialEntity> = credentials.getAll()
+
+    /** Puts the content of a backup in place of everything stored, or changes nothing. */
+    suspend fun restore(nodes: List<NodeEntity>, saved: List<CredentialEntity>) = db.withTransaction {
+        dao.deleteAll()
+        credentials.deleteAll()
+        credentials.upsertAll(saved)
         dao.upsertAll(nodes)
     }
 
@@ -339,6 +349,17 @@ class ConnectionRepository(
     }
 
     companion object {
+        /** The ids of [id] and, for a folder, everything inside it. */
+        fun subtree(nodes: List<NodeEntity>, id: String): Set<String> {
+            val byParent = nodes.groupBy { it.parentId }
+            val result = LinkedHashSet<String>()
+            fun collect(nodeId: String) {
+                if (result.add(nodeId)) byParent[nodeId]?.forEach { collect(it.id) }
+            }
+            collect(id)
+            return result
+        }
+
         /** Flattens the node list into visible rows honoring collapsed folders. */
         fun flatten(nodes: List<NodeEntity>): List<TreeRow> {
             val byParent = nodes.groupBy { it.parentId }

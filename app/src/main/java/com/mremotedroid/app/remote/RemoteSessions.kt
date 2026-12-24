@@ -8,6 +8,7 @@ import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.launch.EmbeddedRdpLauncher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.security.cert.X509Certificate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -21,6 +22,14 @@ sealed interface Prompt {
 
     /** A secret the server asks for; [label] is the server's own wording, if any. */
     data class Secret(val label: String?) : Prompt
+
+    /** A server certificate nobody vouches for, or another one than before. */
+    data class Certificate(
+        val server: String,
+        val certificate: X509Certificate,
+        val fingerprint: String,
+        val changed: Boolean
+    ) : Prompt
 }
 
 /**
@@ -30,6 +39,9 @@ sealed interface Prompt {
 abstract class RemoteSession(val nodeId: String, val title: String, val tag: String) {
     /** Negative ids keep these sessions apart from FreeRDP's instances in the keep-alive service. */
     val instanceId: Long = -NEXT_ID.incrementAndGet()
+
+    /** What the session was opened with, so that its window can connect again. */
+    var origin: Pair<NodeEntity, EmbeddedRdpLauncher.Login>? = null
 
     private val _prompt = MutableStateFlow<Prompt?>(null)
     val prompt: StateFlow<Prompt?> = _prompt
@@ -47,7 +59,10 @@ abstract class RemoteSession(val nodeId: String, val title: String, val tag: Str
         return if (answered) answer else null
     }
 
-    /** Called by the window: true/false for host keys, a String (or null) for secrets. */
+    /**
+     * Called by the window: true/false for host keys, a String (or null) for secrets, one of
+     * CertificateDialog's answers for certificates.
+     */
     fun answer(value: Any?) {
         answer = value
         latch?.countDown()

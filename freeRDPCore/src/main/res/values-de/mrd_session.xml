@@ -16,4 +16,13 @@
     <string name="session_notification_text">Die Sitzung bleibt im Hintergrund verbunden. Zum Zurückkehren tippen.</string>
     <string name="menu_scale_auto">Skalierung: automatisch</string>
     <string name="menu_scale_value">Skalierung: %1$d%%</string>
+    <string name="session_reconnecting">Verbindung unterbrochen. Wird wiederhergestellt…</string>
+    <string name="cert_new_title">Zertifikat nicht überprüfbar</string>
+    <string name="cert_changed_title">Das Zertifikat hat sich geändert</string>
+    <string name="cert_new_message">Die Identität von %1$s lässt sich nicht überprüfen: Das Zertifikat ist selbstsigniert oder stammt von einer unbekannten Stelle. Bei Windows-Servern im Firmennetz ist das üblich.</string>
+    <string name="cert_changed_message">%1$s hat jetzt ein anderes Zertifikat als das, dem du vertraut hast. Windows erneuert sein eigenes Zertifikat etwa alle sechs Monate, oft ist das also harmlos. Es kann aber auch bedeuten, dass jemand die Verbindung abfängt.</string>
+    <string name="cert_details">Ausgestellt für: %1$s\nAusgestellt von: %2$s\nGültig bis: %3$s</string>
+    <string name="cert_settings_hint">Diese Prüfung lässt sich in den App-Einstellungen abschalten.</string>
+    <string name="cert_always">Immer vertrauen</string>
+    <string name="cert_once">Nur dieses Mal</string>
 </resources>

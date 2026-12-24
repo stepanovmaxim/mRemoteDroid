@@ -1,5 +1,9 @@
 package com.mremotedroid.app.remote.ssh
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.MutableStateFlow
+import android.view.Gravity
+import com.freerdp.freerdpcore.presentation.SessionIntents
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,7 +49,9 @@ import kotlinx.coroutines.launch
 class SshActivity : ComponentActivity() {
 
     private lateinit var terminalView: TerminalView
-    private var session: SshSession? = null
+    private val current = MutableStateFlow<SshSession?>(null)
+    private val session: SshSession? get() = current.value
+    private lateinit var reconnect: View
     private lateinit var keyPanel: KeyPanel
     private val modifiers = StickyModifiers { keyPanel }
     private var imeShown = false
@@ -63,13 +69,14 @@ class SshActivity : ComponentActivity() {
                 ?: run { finish(); return }
             createSession(node, login, tag!!)
         }
-        session = s
+        current.value = s
         s.terminal.updateTerminalSessionClient(sessionClient)
 
         setContentView(buildLayout())
         terminalView.attachSession(s.terminal)
         terminalView.setTextSize(prefs().getInt(PREF_TEXT_SIZE, defaultTextSize()))
         terminalView.requestFocus()
+        reconnect.visibility = if (existing?.terminal?.isRunning == false) View.VISIBLE else View.GONE
         if (existing == null) s.connect()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -78,7 +85,9 @@ class SshActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                s.prompt.collect { promptDialog = SessionUi.showPrompt(this@SshActivity, s, it, promptDialog) }
+                current.collectLatest { s ->
+                    s?.prompt?.collect { promptDialog = SessionUi.showPrompt(this@SshActivity, s, it, promptDialog) }
+                }
             }
         }
     }
@@ -101,8 +110,21 @@ class SshActivity : ComponentActivity() {
             forwards = PortForward.parse(node.portForwards).forwards,
             client = sessionClient
         )
+        s.origin = node to login
         RemoteSessions.register(this, s, RemoteSessions.intent(this, SshActivity::class.java, tag))
         return s
+    }
+
+    /** Opens an ended session again in the same window. */
+    private fun connectAgain() {
+        val old = session ?: return
+        val (node, login) = old.origin ?: return
+        val s = createSession(node, login, old.tag)
+        current.value = s
+        reconnect.visibility = View.GONE
+        terminalView.attachSession(s.terminal)
+        terminalView.requestFocus()
+        s.connect()
     }
 
     private fun buildLayout(): View {
@@ -114,9 +136,15 @@ class SshActivity : ComponentActivity() {
             setTerminalViewClient(viewClient)
             isFocusable = true
             isFocusableInTouchMode = true
-            keepScreenOn = false
+            keepScreenOn = SessionIntents.isKeepScreenOn(this@SshActivity)
         }
         root.addView(terminalView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        reconnect = SessionUi.reconnectButton(this) { connectAgain() }
+        root.addView(reconnect, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(12)
+            })
         keyPanel = buildKeys()
         root.addView(keyPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -272,7 +300,7 @@ class SshActivity : ComponentActivity() {
             it.disconnect()
             RemoteSessions.unregister(this, it)
         }
-        session = null
+        current.value = null
         finishAndRemoveTask()
     }
 
@@ -296,7 +324,11 @@ class SshActivity : ComponentActivity() {
         override fun onTextChanged(changedSession: TerminalSession) = terminalView.onScreenUpdated()
         override fun onTitleChanged(changedSession: TerminalSession) = Unit
         override fun onSessionFinished(finishedSession: TerminalSession) {
-            session?.let { RemoteSessions.unregister(this@SshActivity, it) }
+            val s = session ?: return
+            // a late report of the session that was replaced
+            if (s.terminal !== finishedSession) return
+            RemoteSessions.unregister(this@SshActivity, s)
+            reconnect.visibility = View.VISIBLE
         }
 
         override fun onCopyTextToClipboard(session: TerminalSession, text: String?) {

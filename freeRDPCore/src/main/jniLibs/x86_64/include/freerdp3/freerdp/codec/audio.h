@@ -21,6 +21,7 @@
 #define FREERDP_CODEC_AUDIO_H
 
 #include <winpr/wlog.h>
+#include <winpr/wtypes.h>
 
 #include <freerdp/api.h>
 #include <freerdp/types.h>
@@ -203,27 +204,55 @@ extern "C"
 	 * Audio Format Functions
 	 */
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API UINT32 audio_format_compute_time_length(const AUDIO_FORMAT* format, size_t size);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API const char* audio_format_get_tag_string(UINT16 wFormatTag);
 
 	FREERDP_API void audio_format_print(wLog* log, DWORD level, const AUDIO_FORMAT* format);
 	FREERDP_API void audio_formats_print(wLog* log, DWORD level, const AUDIO_FORMAT* formats,
 	                                     UINT16 count);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL audio_format_read(wStream* s, AUDIO_FORMAT* format);
+
+	/** @brief check an \ref AUDIO_FORMAT for validity. Does not check every detail but
+	 *  rejects inconsistent data.
+	 *
+	 *  @param format The format to check, must not be NULL
+	 *  @return TRUE if the format does pass common validity constraints (sample rate, ...)
+	 *
+	 *  @since version 3.34.0
+	 */
+	WINPR_ATTR_NODISCARD
+	FREERDP_API BOOL audio_format_is_valid(const AUDIO_FORMAT* format);
+
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL audio_format_write(wStream* s, const AUDIO_FORMAT* format);
+
 	FREERDP_API BOOL audio_format_copy(const AUDIO_FORMAT* WINPR_RESTRICT srcFormat,
 	                                   AUDIO_FORMAT* WINPR_RESTRICT dstFormat);
+
+	/** @brief check if a format matches a filter
+	 *
+	 *  @param with The filter: wFormatTag, nChannels, nSamplesPerSec and wBitsPerSample are
+	 *  compared when set, \b WAVE_FORMAT_UNKNOWN or 0 match any value
+	 *  @param what The format to check, must pass \ref audio_format_is_valid
+	 *  @return TRUE if \b what is valid and matches \b with
+	 */
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL audio_format_compatible(const AUDIO_FORMAT* with, const AUDIO_FORMAT* what);
 
 	FREERDP_API void audio_format_free(AUDIO_FORMAT* format);
 	FREERDP_API void audio_formats_free(AUDIO_FORMAT* formats, size_t count);
 
 	WINPR_ATTR_MALLOC(audio_formats_free, 1)
+	WINPR_ATTR_NODISCARD
 	FREERDP_API AUDIO_FORMAT* audio_format_new(void);
 
 	WINPR_ATTR_MALLOC(audio_formats_free, 1)
+	WINPR_ATTR_NODISCARD
 	FREERDP_API AUDIO_FORMAT* audio_formats_new(size_t count);
 
 #ifdef __cplusplus

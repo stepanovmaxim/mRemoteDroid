@@ -66,4 +66,6 @@ android {
 dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity)
+
+    testImplementation(libs.junit)
 }

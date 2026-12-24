@@ -78,7 +78,10 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 char* AadServerHostname);       /** 30
 		                                                         * @since version 3.1.0
 		                                                         */
-	UINT64 padding0064[64 - 31];                                /* 31 */
+	SETTINGS_DEPRECATED(ALIGN64 char* CorrelationId);           /** 31
+		                                                         * @since version 3.27.0
+		                                                         */
+	UINT64 padding0064[64 - 32];                                /* 32 */
 	/* resource management related options */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 ThreadingFlags); /* 64 */
 
@@ -115,7 +118,15 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL SupportEdgeActionV2);     /* 151 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL SupportSkipChannelJoin);  /* 152 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT16 SupportedColorDepths);  /* 153 */
-	UINT64 padding0192[192 - 154];                             /* 154 */
+	SETTINGS_DEPRECATED(ALIGN64 UINT64 MonitorOverrideFlags);  /** 154
+		                                                        * @since version 3.15.0
+		                                                        */
+	SETTINGS_DEPRECATED(ALIGN64 char* SspiClientHostname);     /** 155
+		                                                        * @brief The client name sent during
+		                                                        * SSPI authentication if available
+		                                                        * @since version 3.27.0
+		                                                        */
+	UINT64 padding0192[192 - 156];                             /* 156 */
 
 	/* Client/Server Security Data */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL UseRdpSecurityLayer);                /* 192 */
@@ -165,16 +176,20 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL HasMonitorAttributes);    /*    397 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 MonitorFlags);          /* 398 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 MonitorAttributeFlags); /* 399 */
-	UINT64 padding0448[448 - 400];                             /* 400 */
+	SETTINGS_DEPRECATED(ALIGN64 rdpMonitorScale* MonitorScales); /* 400 */
+	UINT64 padding0448[448 - 401];                               /* 401 */
 
 	/* Client Message Channel Data */
 	UINT64 padding0512[512 - 448]; /* 448 */
 
 	/* Client Multitransport Channel Data */
-	SETTINGS_DEPRECATED(ALIGN64 UINT32 MultitransportFlags); /* 512 */
-	SETTINGS_DEPRECATED(ALIGN64 BOOL SupportMultitransport); /* 513 */
-	UINT64 padding0576[576 - 514];                           /* 514 */
-	UINT64 padding0640[640 - 576];                           /* 576 */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 MultitransportFlags);    /* 512 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL SupportMultitransport);    /* 513 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL SupportMultitransportUdp); /** 514
+		                                                         * @since version 3.33.0
+		                                                         */
+	UINT64 padding0576[576 - 515];                              /* 515 */
+	UINT64 padding0640[640 - 576];                              /* 576 */
 
 	/*
 	 * Client Info
@@ -204,14 +219,16 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL ForceEncryptedCsPdu);    /* 719 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL HiDefRemoteApp);         /* 720 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 CompressionLevel);     /* 721 */
-	UINT64 padding0768[768 - 722];                            /* 722 */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 RemoteAppFeatureFlags); /* 722 */
+	UINT64 padding0768[768 - 723];                             /* 723 */
 
 	/* Client Info (Extra) */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL IPv6Enabled);       /* 768 */
 	SETTINGS_DEPRECATED(ALIGN64 char* ClientAddress);    /* 769 */
 	SETTINGS_DEPRECATED(ALIGN64 char* ClientDir);        /* 770 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 ClientSessionId); /* 771 */
-	UINT64 padding0832[832 - 772];                       /* 772 */
+	SETTINGS_DEPRECATED(ALIGN64 char* UserSpecifiedClientAddress); /* 772 */
+	UINT64 padding0832[832 - 773];                                 /* 773 */
 
 	/* Client Info (Auto Reconnection) */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL AutoReconnectionEnabled);                     /* 832 */
@@ -222,7 +239,10 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL AutoReconnectionPacketSupported);             /** 837
 		                                                                             @since version 3.5.0
 */
-	UINT64 padding0896[896 - 838];                                                 /* 838 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL SessionHasBeenReconnected);                   /** 838
+		                                                                            * @since version 3.26.0
+		                                                                            */
+	UINT64 padding0896[896 - 839];                                                 /* 839 */
 
 	/* Client Info (Time Zone) */
 	SETTINGS_DEPRECATED(ALIGN64 TIME_ZONE_INFORMATION* ClientTimeZone); /* 896 */
@@ -252,7 +272,11 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL RemdeskVirtualChannel);          /* 1030 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL LyncRdpMode);                    /* 1031 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteAssistanceRequestControl); /* 1032 */
-	UINT64 padding1088[1088 - 1033];                                  /* 1033 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteShadowMode);               /* 1033 */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 RemoteShadowSessionId);        /* 1034 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteShadowControl);            /* 1035 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteShadowNoConsentPrompt);    /* 1036 */
+	UINT64 padding1088[1088 - 1037];                                  /* 1037 */
 
 	/**
 	 * X.224 Connection Request/Confirm
@@ -286,7 +310,13 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL AadSecurity);                  /* 1112 */
 	SETTINGS_DEPRECATED(ALIGN64 char* WinSCardModule);              /* 1113 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteCredentialGuard);        /* 1114 */
-	UINT64 padding1152[1152 - 1115];                                /* 1115 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL RestrictedAdminModeSupported); /** 1115
+		                                                             * @since version 3.16.0 */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 RdstlsEnabledModes);         /** 1116
+		                                                             * Allowed server side modes for RDSTLS
+		                                                             * auth. By default all are allowed.
+		                                                             * @since version 3.33.0 */
+	UINT64 padding1152[1152 - 1117];                                /* 1117 */
 
 	/* Connection Cookie */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL MstscCookieMode);      /* 1152 */
@@ -294,7 +324,10 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 PreconnectionId);    /* 1154 */
 	SETTINGS_DEPRECATED(ALIGN64 char* PreconnectionBlob);   /* 1155 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL SendPreconnectionPdu); /* 1156 */
-	UINT64 padding1216[1216 - 1157];                        /* 1157 */
+	SETTINGS_DEPRECATED(ALIGN64 char* EndpointFedAuthToken); /** 1157
+		                                                      * @since version 3.28.0
+		                                                      */
+	UINT64 padding1216[1216 - 1158];                         /* 1158 */
 
 	/* Server Redirection */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 RedirectionFlags);                      /* 1216 */
@@ -414,7 +447,8 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL MouseUseRelativeMove);    /* 1607 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL UseCommonStdioCallbacks); /* 1608 */
 	SETTINGS_DEPRECATED(ALIGN64 BOOL ConnectChildSession);     /* 1609 */
-	UINT64 padding1664[1664 - 1610];                           /* 1610 */
+	SETTINGS_DEPRECATED(ALIGN64 char* LicenseStorePath);       /* 1610 */
+	UINT64 padding1664[1664 - 1611];                           /* 1611 */
 
 	/* Names */
 	SETTINGS_DEPRECATED(ALIGN64 char* ComputerName); /* 1664 */
@@ -498,7 +532,48 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL GatewayAvdUseTenantid); /** 2020
 		                                                      * @since version 3.10.0
 		                                                      */
-	UINT64 padding2112[2112 - 2021];                         /* 2021 */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayAvdScope);      /** 2021
+		                                                      * @since version 3.16.0
+		                                                      */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayAvdAccessTokenFormat); /** 2022
+		                                                             * @since version 3.16.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayAvdAccessAadFormat);   /** 2023
+		                                                             * @since version 3.16.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayHttpReferer);          /** 2024
+		                                                             * @since version 3.18.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayHttpUserAgent);        /** 2025
+		                                                             * @since version 3.18.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* GatewayHttpMsUserAgent);      /** 2026
+		                                                             * @since version 3.18.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 GatewayResponseTimeout);     /** 2027
+		                                                             * @since version 3.32.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* AadAuthHelper);               /** 2028
+		                                                             * out-of-process AAD auth helper
+		                                                             * override: a path to a helper
+		                                                             * binary, or "autodetect" to
+		                                                             * probe the built-in ones (also
+		                                                             * the default when unset).
+		                                                             * @since version 3.32.0
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 char* AadAuthUserAgent);            /** 2029
+		                                                             * User-Agent the out-of-process
+		                                                             * AAD auth helper's embedded
+		                                                             * browser presents. NULL (the
+		                                                             * default) keeps the helper's
+		                                                             * native UA.
+		                                                             * @since version 3.32.2
+		                                                             */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL AadUseLoginHint);              /** 2030
+		                                                             * Add a login_hint=<user> to requests
+		                                                             * @since version 3.34.0
+		                                                             */
+	UINT64 padding2112[2112 - 2031];                                /* 2031 */
 
 	/**
 	 * RemoteApp
@@ -522,7 +597,8 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 RemoteApplicationSupportLevel);     /* 2126 */
 	SETTINGS_DEPRECATED(ALIGN64 UINT32 RemoteApplicationSupportMask);      /* 2127 */
 	SETTINGS_DEPRECATED(ALIGN64 char* RemoteApplicationWorkingDir);        /* 2128 */
-	UINT64 padding2176[2176 - 2129];                                       /* 2129 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL RemoteApplicationExecFromPipe);       /* 2129 */
+	UINT64 padding2176[2176 - 2130];                                       /* 2130 */
 	UINT64 padding2240[2240 - 2176];                                       /* 2176 */
 
 	/**
@@ -720,7 +796,25 @@ struct rdp_settings
 	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxSuspendFrameAck); /** 3850
 		                                                   * @since version 3.6.0
 		                                                   */
-	UINT64 padding3904[3904 - 3851];                      /* 3851 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxCodecAV1);        /** 3851
+		                                                   * @since version 3.25.0
+		                                                   */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 GfxCodecAV1Profile); /** 3852
+		                                                     * @since version 3.25.0
+		                                                     */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxCodecAV2);          /** 3853
+		                                                     * @since version 3.33.0
+		                                                     */
+	SETTINGS_DEPRECATED(ALIGN64 UINT32 GfxCodecAV2Profile); /** 3854
+		                                                     * @since version 3.33.0
+		                                                     */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxCodecHEVC);         /** 3855
+		                                                     * @since version 3.34.0 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxCodecHEVC444);      /** 3856
+		                                                     * @since version 3.34.0 */
+	SETTINGS_DEPRECATED(ALIGN64 BOOL GfxCodecAVCMM);        /** 3857
+		                                                     * @since version 3.34.0 */
+	UINT64 padding3904[3904 - 3858];                        /* 3858 */
 
 	/**
 	 * Caches

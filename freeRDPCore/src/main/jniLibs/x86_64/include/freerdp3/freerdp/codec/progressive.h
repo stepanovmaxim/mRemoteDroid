@@ -37,6 +37,26 @@ extern "C"
 
 	typedef struct S_PROGRESSIVE_CONTEXT PROGRESSIVE_CONTEXT;
 
+	/** @brief compress a bitmap with progressive codec
+	 *
+	 *  @param progressive A pointer to the context to use
+	 *  @param pSrcData A pointer to the bitmap to compress
+	 *  @param SrcSize The size in bytes of \ref pSrcData
+	 *  @param SrcFormat The image format of \ref pSrcData
+	 *  @param Width The width of the image in pixel
+	 *  @param Height The height of the image in lines
+	 *  @param ScanLine The width in bytes of a line. Must be >= \ref BPP(SrcFormat) * \ref Width
+	 * bytes
+	 *  @param invalidRegion The region of the image to compress, the whole image if NULL
+	 *  @param ppDstData A pointer that will be set to the compressed data. The data is owned by
+	 * \ref progressive context, so copy if it is required to stay valid after another call to \ref
+	 * progressive_compress or \ref progressive_reset
+	 *  @param pDstSize A pointer to a UINT32 that will be set to the \ref ppDstData size in bytes
+	 *
+	 *  @return 1 for success with data available, 0 if no output data was produces or a negative
+	 * number for any error
+	 */
+	WINPR_ATTR_NODISCARD
 	FREERDP_API int progressive_compress(PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive,
 	                                     const BYTE* WINPR_RESTRICT pSrcData, UINT32 SrcSize,
 	                                     UINT32 SrcFormat, UINT32 Width, UINT32 Height,
@@ -45,6 +65,7 @@ extern "C"
 	                                     BYTE** WINPR_RESTRICT ppDstData,
 	                                     UINT32* WINPR_RESTRICT pDstSize);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API INT32 progressive_decompress(PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive,
 	                                         const BYTE* WINPR_RESTRICT pSrcData, UINT32 SrcSize,
 	                                         BYTE* WINPR_RESTRICT pDstData, UINT32 DstFormat,
@@ -52,21 +73,26 @@ extern "C"
 	                                         REGION16* WINPR_RESTRICT invalidRegion,
 	                                         UINT16 surfaceId, UINT32 frameId);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API INT32
 	progressive_create_surface_context(PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive,
 	                                   UINT16 surfaceId, UINT32 width, UINT32 height);
+
 	FREERDP_API int
 	progressive_delete_surface_context(PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive,
 	                                   UINT16 surfaceId);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL progressive_context_reset(PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive);
 
 	FREERDP_API void progressive_context_free(PROGRESSIVE_CONTEXT* progressive);
 
 	WINPR_ATTR_MALLOC(progressive_context_free, 1)
+	WINPR_ATTR_NODISCARD
 	FREERDP_API PROGRESSIVE_CONTEXT* progressive_context_new(BOOL Compressor);
 
 	WINPR_ATTR_MALLOC(progressive_context_free, 1)
+	WINPR_ATTR_NODISCARD
 	FREERDP_API PROGRESSIVE_CONTEXT* progressive_context_new_ex(BOOL Compressor,
 	                                                            UINT32 ThreadingFlags);
 
@@ -79,8 +105,10 @@ extern "C"
 	 *  @since version 3.0.0
 	 *  @return \b TRUE in case of success, \b FALSE for any error
 	 */
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL progressive_rfx_write_message_progressive_simple(
-	    PROGRESSIVE_CONTEXT* progressive, wStream* s, const RFX_MESSAGE* msg);
+	    PROGRESSIVE_CONTEXT* WINPR_RESTRICT progressive, wStream* WINPR_RESTRICT s,
+	    const RFX_MESSAGE* WINPR_RESTRICT msg);
 
 #ifdef __cplusplus
 }

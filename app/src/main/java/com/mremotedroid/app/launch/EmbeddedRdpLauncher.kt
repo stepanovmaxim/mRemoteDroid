@@ -3,11 +3,13 @@ package com.mremotedroid.app.launch
 import com.mremotedroid.app.R
 import android.content.Context
 import android.net.Uri
+import com.freerdp.freerdpcore.services.LibFreeRDP
 import com.freerdp.freerdpcore.application.GlobalApp
 import com.freerdp.freerdpcore.presentation.SessionIntents
 import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.data.model.Protocol
 import com.mremotedroid.app.remote.RemoteSessions
+import com.mremotedroid.app.remote.ssh.SftpActivity
 import com.mremotedroid.app.remote.ssh.SshTarget
 import com.mremotedroid.app.remote.ssh.SshActivity
 import com.mremotedroid.app.remote.vnc.VncActivity
@@ -84,17 +86,18 @@ object EmbeddedRdpLauncher {
         return startRdp(context, node, login, node.hostname, node.port, null)
     }
 
-    /** Opens the SFTP file browser of an SSH connection. */
+    /** Opens the SFTP file browser of an SSH connection, or goes back to the open one. */
     fun openFiles(context: Context, node: NodeEntity, login: Login) {
         context.startActivity(
-            android.content.Intent(context, com.mremotedroid.app.remote.ssh.SftpActivity::class.java)
+            RemoteSessions.intent(context, SftpActivity::class.java, SftpActivity.tagFor(node.id))
                 .putExtra(RemoteSessions.EXTRA_PENDING, RemoteSessions.putPending(node, login))
         )
     }
 
     /**
      * Starts FreeRDP for [node] at [host]:[port] (the tunnel's local end when tunnelled);
-     * [gatewayHost] replaces the node's RD gateway address when set.
+     * [gatewayHost] replaces the node's RD gateway address when set. [endpoint] is the real
+     * "host:port" behind the tunnel, under which its certificate is remembered.
      */
     fun startRdp(
         context: Context,
@@ -102,7 +105,8 @@ object EmbeddedRdpLauncher {
         login: Login,
         host: String,
         port: Int,
-        gatewayHost: String?
+        gatewayHost: String?,
+        endpoint: String? = null
     ): Result {
         return try {
             // No explicit size: SessionActivity picks a landscape resolution matching
@@ -118,8 +122,11 @@ object EmbeddedRdpLauncher {
                 .scheme("freerdp")
                 .encodedAuthority(authority)
                 .path("connect")
-                .appendQueryParameter("cert", "ignore")
                 .appendQueryParameter("clipboard", "")           // -> /clipboard
+
+            // otherwise SessionActivity checks it and asks about an unknown one
+            if (!SessionIntents.isCheckCertificates(context)) builder.appendQueryParameter("cert", "ignore")
+            if (endpoint != null) builder.appendQueryParameter(LibFreeRDP.PARAM_ENDPOINT, endpoint)
 
             if (login.domain.isNotBlank()) builder.appendQueryParameter("d", login.domain)
             if (!login.password.isNullOrEmpty()) builder.appendQueryParameter("p", login.password)

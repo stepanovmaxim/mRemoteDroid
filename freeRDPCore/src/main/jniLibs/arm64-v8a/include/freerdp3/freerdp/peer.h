@@ -41,6 +41,23 @@ extern "C"
 	typedef BOOL (*psPeerContextNew)(freerdp_peer* peer, rdpContext* context);
 	typedef void (*psPeerContextFree)(freerdp_peer* peer, rdpContext* context);
 
+	/** @brief Configure a server peer context before its transport is attached.
+	 *
+	 * This callback runs after the basic context, settings and RDP objects have been created, but
+	 * before the peer transport is attached, before any blocking-mode operation is applied and
+	 * before @ref freerdp_peer::ContextNew is invoked.
+	 * Server backends can use it to replace the transport IO callbacks, for example to implement
+	 * a transport not backed by @ref freerdp_peer::sockfd.
+	 *
+	 * Returning \b FALSE aborts context creation before the transport is touched.
+	 *
+	 * @param peer the associated freerdp_peer
+	 * @param context the newly created server context
+	 * @return \b TRUE to continue context creation, \b FALSE to abort it
+	 * @since version 3.35.0
+	 */
+	typedef BOOL (*psPeerContextConfigure)(freerdp_peer* peer, rdpContext* context);
+
 	typedef BOOL (*psPeerInitialize)(freerdp_peer* peer);
 #if defined(WITH_FREERDP_DEPRECATED)
 	WINPR_DEPRECATED_VAR("Use psPeerGetEventHandle instead",
@@ -56,13 +73,36 @@ extern "C"
 	typedef BOOL (*psPeerHasMoreToRead)(freerdp_peer* peer);
 	typedef BOOL (*psPeerClose)(freerdp_peer* peer);
 	typedef void (*psPeerDisconnect)(freerdp_peer* peer);
+
+	/** callback called when we receive remote credential guard credentials during NLA
+	 * @param peer the associated freerdp_peer
+	 * @param logonCreds the KERB_TICKET_LOGON containing the TGT and the host service ticket
+	 * @param suppCreds some MSV1_0_REMOTE_SUPPLEMENTAL_CREDENTIAL containing NTLM hashes
+	 * @return if the treatment was successful
+	 * @bug before 3.19.0 suppCreds were a pointer to MSV1_0_SUPPLEMENTAL_CREDENTIAL, not
+	 * 		MSV1_0_REMOTE_SUPPLEMENTAL_CREDENTIAL as now
+	 */
 	typedef BOOL (*psPeerRemoteCredentials)(freerdp_peer* peer, KERB_TICKET_LOGON* logonCreds,
-	                                        MSV1_0_SUPPLEMENTAL_CREDENTIAL* suppCreds);
+	                                        MSV1_0_REMOTE_SUPPLEMENTAL_CREDENTIAL* suppCreds);
+
 	typedef BOOL (*psPeerCapabilities)(freerdp_peer* peer);
 	typedef BOOL (*psPeerPostConnect)(freerdp_peer* peer);
 	typedef BOOL (*psPeerActivate)(freerdp_peer* peer);
+
+	/** @brief Callback after the initial RDP authentication (NLA) succeeded or anonymous tunnel was
+	 * established (RDP, TLS, ...)
+	 *
+	 *  @param peer A pointer to a peer context to work on
+	 *  @param identity A pointer to the identity of the peer
+	 *  @param automatic \b TRUE in case the connection is already authenticated, \b FALSE in case
+	 * of \b RDP, \b TLS or similar anonymous tunnels
+	 *
+	 *  @return \b TRUE if the connection is allowed, \b FALSE if denied. Defaults to \b TRUE if the
+	 * callback is unused.
+	 */
 	typedef BOOL (*psPeerLogon)(freerdp_peer* peer, const SEC_WINNT_AUTH_IDENTITY* identity,
 	                            BOOL automatic);
+
 	typedef BOOL (*psPeerSendServerRedirection)(freerdp_peer* peer,
 	                                            const rdpRedirection* redirection);
 	typedef BOOL (*psPeerAdjustMonitorsLayout)(freerdp_peer* peer);
@@ -117,38 +157,39 @@ extern "C"
 
 		ALIGN64 void* ContextExtra;
 		ALIGN64 size_t ContextSize;
-		ALIGN64 psPeerContextNew ContextNew;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerContextNew ContextNew;
 		ALIGN64 psPeerContextFree ContextFree;
 
-		ALIGN64 psPeerInitialize Initialize;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerInitialize Initialize;
 #if defined(WITH_FREERDP_DEPRECATED)
 		WINPR_DEPRECATED_VAR("Use freerdp_peer::GetEventHandle instead",
-		                     ALIGN64 psPeerGetFileDescriptor GetFileDescriptor;)
+		                     WINPR_ATTR_NODISCARD ALIGN64 psPeerGetFileDescriptor
+		                         GetFileDescriptor;)
 #else
 	UINT64 reserved;
 #endif
-		ALIGN64 psPeerGetEventHandle GetEventHandle;
-		ALIGN64 psPeerGetReceiveEventHandle GetReceiveEventHandle;
-		ALIGN64 psPeerCheckFileDescriptor CheckFileDescriptor;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerGetEventHandle GetEventHandle;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerGetReceiveEventHandle GetReceiveEventHandle;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerCheckFileDescriptor CheckFileDescriptor;
 		ALIGN64 psPeerClose Close;
 		ALIGN64 psPeerDisconnect Disconnect;
 
-		ALIGN64 psPeerCapabilities Capabilities;
-		ALIGN64 psPeerPostConnect PostConnect;
-		ALIGN64 psPeerActivate Activate;
-		ALIGN64 psPeerLogon Logon;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerCapabilities Capabilities;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerPostConnect PostConnect;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerActivate Activate;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerLogon Logon;
 
-		ALIGN64 psPeerSendServerRedirection SendServerRedirection;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerSendServerRedirection SendServerRedirection;
 
-		ALIGN64 psPeerSendChannelData SendChannelData;
-		ALIGN64 psPeerReceiveChannelData ReceiveChannelData;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerSendChannelData SendChannelData;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerReceiveChannelData ReceiveChannelData;
 
-		ALIGN64 psPeerVirtualChannelOpen VirtualChannelOpen;
-		ALIGN64 psPeerVirtualChannelClose VirtualChannelClose;
-		ALIGN64 psPeerVirtualChannelRead VirtualChannelRead;
-		ALIGN64 psPeerVirtualChannelWrite VirtualChannelWrite;
-		ALIGN64 psPeerVirtualChannelGetData VirtualChannelGetData;
-		ALIGN64 psPeerVirtualChannelSetData VirtualChannelSetData;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelOpen VirtualChannelOpen;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelClose VirtualChannelClose;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelRead VirtualChannelRead;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelWrite VirtualChannelWrite;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelGetData VirtualChannelGetData;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerVirtualChannelSetData VirtualChannelSetData;
 
 		ALIGN64 int pId;
 		ALIGN64 UINT32 ack_frame_id;
@@ -158,21 +199,21 @@ extern "C"
 		ALIGN64 BOOL authenticated;
 		ALIGN64 SEC_WINNT_AUTH_IDENTITY identity;
 
-		ALIGN64 psPeerIsWriteBlocked IsWriteBlocked;
-		ALIGN64 psPeerDrainOutputBuffer DrainOutputBuffer;
-		ALIGN64 psPeerHasMoreToRead HasMoreToRead;
-		ALIGN64 psPeerGetEventHandles GetEventHandles;
-		ALIGN64 psPeerAdjustMonitorsLayout AdjustMonitorsLayout;
-		ALIGN64 psPeerClientCapabilities ClientCapabilities;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerIsWriteBlocked IsWriteBlocked;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerDrainOutputBuffer DrainOutputBuffer;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerHasMoreToRead HasMoreToRead;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerGetEventHandles GetEventHandles;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerAdjustMonitorsLayout AdjustMonitorsLayout;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerClientCapabilities ClientCapabilities;
 #if defined(WITH_FREERDP_DEPRECATED)
 		WINPR_DEPRECATED_VAR("Use freerdp_peer::SspiNtlmHashCallback instead",
-		                     ALIGN64 psPeerComputeNtlmHash ComputeNtlmHash;)
+		                     WINPR_ATTR_NODISCARD ALIGN64 psPeerComputeNtlmHash ComputeNtlmHash;)
 #else
 	UINT64 reserved2;
 #endif
-		ALIGN64 psPeerLicenseCallback LicenseCallback;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerLicenseCallback LicenseCallback;
 
-		ALIGN64 psPeerSendChannelPacket SendChannelPacket;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerSendChannelPacket SendChannelPacket;
 
 		/**
 		 * @brief SetState Function pointer allowing to manually set the state of the
@@ -184,30 +225,47 @@ extern "C"
 		 *
 		 * \note Must be called after \b Initialize as that also modifies the state.
 		 */
-		ALIGN64 psPeerSetState SetState;
-		ALIGN64 psPeerReachedState ReachedState;
-		ALIGN64 psSspiNtlmHashCallback SspiNtlmHashCallback;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerSetState SetState;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerReachedState ReachedState;
+		WINPR_ATTR_NODISCARD ALIGN64 psSspiNtlmHashCallback SspiNtlmHashCallback;
 		/**
 		 * @brief RemoteCredentials Function pointer that will be called when remote
 		 * credentials guard are used by the peer and we receive the logonCreds (kerberos)
 		 * and supplementary creds (NTLM).
 		 */
-		ALIGN64 psPeerRemoteCredentials RemoteCredentials;
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerRemoteCredentials RemoteCredentials;
+
+		/** @brief Optional pre-attach configuration callback.
+		 *
+		 * Called by freerdp_peer_context_new() before the peer transport is attached.
+		 * See psPeerContextConfigure for the exact ordering contract.
+		 *
+		 * @since version 3.35.0
+		 */
+		WINPR_ATTR_NODISCARD ALIGN64 psPeerContextConfigure ContextConfigure;
 	};
 
 	FREERDP_API void freerdp_peer_context_free(freerdp_peer* client);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL freerdp_peer_context_new(freerdp_peer* client);
+
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL freerdp_peer_context_new_ex(freerdp_peer* client, const rdpSettings* settings);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API const char* freerdp_peer_os_major_type_string(freerdp_peer* client);
+
+	WINPR_ATTR_NODISCARD
 	FREERDP_API const char* freerdp_peer_os_minor_type_string(freerdp_peer* client);
 
 	FREERDP_API void freerdp_peer_free(freerdp_peer* client);
 
 	WINPR_ATTR_MALLOC(freerdp_peer_free, 1)
+	WINPR_ATTR_NODISCARD
 	FREERDP_API freerdp_peer* freerdp_peer_new(int sockfd);
 
+	WINPR_ATTR_NODISCARD
 	FREERDP_API BOOL freerdp_peer_set_local_and_hostname(freerdp_peer* client,
 	                                                     const struct sockaddr_storage* peer_addr);
 

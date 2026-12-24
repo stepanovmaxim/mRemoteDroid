@@ -233,39 +233,42 @@ extern "C"
 	/* General capability set */
 #define TS_CAPS_PROTOCOLVERSION 0x200 /** @since version 3.6.0 */
 
-/* Order Support */
-#define NEG_DSTBLT_INDEX 0x00
-#define NEG_PATBLT_INDEX 0x01
-#define NEG_SCRBLT_INDEX 0x02
-#define NEG_MEMBLT_INDEX 0x03
-#define NEG_MEM3BLT_INDEX 0x04
-#define NEG_ATEXTOUT_INDEX 0x05
-#define NEG_AEXTTEXTOUT_INDEX 0x06  /* Must be ignored */
-#define NEG_DRAWNINEGRID_INDEX 0x07 /* Must be ignored */
-#define NEG_LINETO_INDEX 0x08
-#define NEG_MULTI_DRAWNINEGRID_INDEX 0x09
-#define NEG_OPAQUE_RECT_INDEX 0x0A /* Must be ignored */
-#define NEG_SAVEBITMAP_INDEX 0x0B
-#define NEG_WTEXTOUT_INDEX 0x0C   /* Must be ignored */
-#define NEG_MEMBLT_V2_INDEX 0x0D  /* Must be ignored */
-#define NEG_MEM3BLT_V2_INDEX 0x0E /* Must be ignored */
-#define NEG_MULTIDSTBLT_INDEX 0x0F
-#define NEG_MULTIPATBLT_INDEX 0x10
-#define NEG_MULTISCRBLT_INDEX 0x11
-#define NEG_MULTIOPAQUERECT_INDEX 0x12
-#define NEG_FAST_INDEX_INDEX 0x13
-#define NEG_POLYGON_SC_INDEX 0x14
-#define NEG_POLYGON_CB_INDEX 0x15
-#define NEG_POLYLINE_INDEX 0x16
-#define NEG_UNUSED23_INDEX 0x17 /* Must be ignored */
-#define NEG_FAST_GLYPH_INDEX 0x18
-#define NEG_ELLIPSE_SC_INDEX 0x19
-#define NEG_ELLIPSE_CB_INDEX 0x1A
-#define NEG_GLYPH_INDEX_INDEX 0x1B
-#define NEG_GLYPH_WEXTTEXTOUT_INDEX 0x1C     /* Must be ignored */
-#define NEG_GLYPH_WLONGTEXTOUT_INDEX 0x1D    /* Must be ignored */
-#define NEG_GLYPH_WLONGEXTTEXTOUT_INDEX 0x1E /* Must be ignored */
-#define NEG_UNUSED31_INDEX 0x1F              /* Must be ignored */
+	/* Order Support */
+	typedef enum
+	{
+		NEG_DSTBLT_INDEX = 0x00,
+		NEG_PATBLT_INDEX = 0x01,
+		NEG_SCRBLT_INDEX = 0x02,
+		NEG_MEMBLT_INDEX = 0x03,
+		NEG_MEM3BLT_INDEX = 0x04,
+		NEG_ATEXTOUT_INDEX = 0x05,
+		NEG_AEXTTEXTOUT_INDEX = 0x06,  /* Must be ignored */
+		NEG_DRAWNINEGRID_INDEX = 0x07, /* Must be ignored */
+		NEG_LINETO_INDEX = 0x08,
+		NEG_MULTI_DRAWNINEGRID_INDEX = 0x09,
+		NEG_OPAQUE_RECT_INDEX = 0x0A, /* Must be ignored */
+		NEG_SAVEBITMAP_INDEX = 0x0B,
+		NEG_WTEXTOUT_INDEX = 0x0C,   /* Must be ignored */
+		NEG_MEMBLT_V2_INDEX = 0x0D,  /* Must be ignored */
+		NEG_MEM3BLT_V2_INDEX = 0x0E, /* Must be ignored */
+		NEG_MULTIDSTBLT_INDEX = 0x0F,
+		NEG_MULTIPATBLT_INDEX = 0x10,
+		NEG_MULTISCRBLT_INDEX = 0x11,
+		NEG_MULTIOPAQUERECT_INDEX = 0x12,
+		NEG_FAST_INDEX_INDEX = 0x13,
+		NEG_POLYGON_SC_INDEX = 0x14,
+		NEG_POLYGON_CB_INDEX = 0x15,
+		NEG_POLYLINE_INDEX = 0x16,
+		NEG_UNUSED23_INDEX = 0x17, /* Must be ignored */
+		NEG_FAST_GLYPH_INDEX = 0x18,
+		NEG_ELLIPSE_SC_INDEX = 0x19,
+		NEG_ELLIPSE_CB_INDEX = 0x1A,
+		NEG_GLYPH_INDEX_INDEX = 0x1B,
+		NEG_GLYPH_WEXTTEXTOUT_INDEX = 0x1C,     /* Must be ignored */
+		NEG_GLYPH_WLONGTEXTOUT_INDEX = 0x1D,    /* Must be ignored */
+		NEG_GLYPH_WLONGEXTTEXTOUT_INDEX = 0x1E, /* Must be ignored */
+		NEG_UNUSED31_INDEX = 0x1F               /* Must be ignored */
+	} FreeRDP_OrderSupportFlagConstants;
 
 /* Glyph Support Level */
 #define GLYPH_SUPPORT_NONE 0x0000
@@ -297,17 +300,25 @@ extern "C"
 	} TARGET_NET_ADDRESS;
 
 /* Logon Error Info */
-#define LOGON_MSG_DISCONNECT_REFUSED 0xFFFFFFF9
-#define LOGON_MSG_NO_PERMISSION 0xFFFFFFFA
-#define LOGON_MSG_BUMP_OPTIONS 0xFFFFFFFB
-#define LOGON_MSG_RECONNECT_OPTIONS 0xFFFFFFFC
-#define LOGON_MSG_SESSION_TERMINATE 0xFFFFFFFD
-#define LOGON_MSG_SESSION_CONTINUE 0xFFFFFFFE
+	enum FreeRDP_ErrorNotificationType WINPR_C23_ENUM_TYPE(uint32_t)
+	{
+		LOGON_MSG_SESSION_BUSY_OPTIONS = 0xFFFFFFF8,
+		LOGON_MSG_DISCONNECT_REFUSED = 0xFFFFFFF9,
+		LOGON_MSG_NO_PERMISSION = 0xFFFFFFFA,
+		LOGON_MSG_BUMP_OPTIONS = 0xFFFFFFFB,
+		LOGON_MSG_RECONNECT_OPTIONS = 0xFFFFFFFC,
+		LOGON_MSG_SESSION_TERMINATE = 0xFFFFFFFD,
+		LOGON_MSG_SESSION_CONTINUE = 0xFFFFFFFE,
+		ERROR_CODE_ACCESS_DENIED = 0xFFFFFFFF
+	};
 
-#define LOGON_FAILED_BAD_PASSWORD 0x00000000
-#define LOGON_FAILED_UPDATE_PASSWORD 0x00000001
-#define LOGON_FAILED_OTHER 0x00000002
-#define LOGON_WARNING 0x00000003
+	enum FreeRDP_ErrorNotificationData WINPR_C23_ENUM_TYPE(uint32_t)
+	{
+		LOGON_FAILED_BAD_PASSWORD = 0x00000000,
+		LOGON_FAILED_UPDATE_PASSWORD = 0x00000001,
+		LOGON_FAILED_OTHER = 0x00000002,
+		LOGON_WARNING = 0x00000003
+	};
 
 /* Server Status Info */
 #define STATUS_FINDING_DESTINATION 0x00000401
@@ -325,11 +336,14 @@ extern "C"
 #define PACKET_COMPR_TYPE_RDP61 0x03
 #define PACKET_COMPR_TYPE_RDP8 0x04
 
-/* Desktop Rotation Flags */
-#define ORIENTATION_LANDSCAPE 0
-#define ORIENTATION_PORTRAIT 90
-#define ORIENTATION_LANDSCAPE_FLIPPED 180
-#define ORIENTATION_PORTRAIT_FLIPPED 270
+	/* Desktop Rotation Flags */
+	enum FreeRDP_DesktopRotationFlags
+	{
+		ORIENTATION_LANDSCAPE = 0,
+		ORIENTATION_PORTRAIT = 90,
+		ORIENTATION_LANDSCAPE_FLIPPED = 180,
+		ORIENTATION_PORTRAIT_FLIPPED = 270
+	};
 
 /* Clipboard feature mask */
 #define CLIPRDR_FLAG_LOCAL_TO_REMOTE 0x01
@@ -340,6 +354,26 @@ extern "C"
 #define CLIPRDR_FLAG_DEFAULT_MASK                                        \
 	(CLIPRDR_FLAG_LOCAL_TO_REMOTE | CLIPRDR_FLAG_LOCAL_TO_REMOTE_FILES | \
 	 CLIPRDR_FLAG_REMOTE_TO_LOCAL | CLIPRDR_FLAG_REMOTE_TO_LOCAL_FILES)
+
+	/* Commandline helper defines */
+#define FREERDP_MONITOR_OVERRIDE_ORIENTATION (1u << 0)   /** @since version 3.15.0 */
+#define FREERDP_MONITOR_OVERRIDE_DESKTOP_SCALE (1u << 1) /** @since version 3.15.0 */
+#define FREERDP_MONITOR_OVERRIDE_DEVICE_SCALE (1u << 2)  /** @since version 3.15.0 */
+
+	/** @brief convenience names for
+	 * https://docs.openssl.org/3.0/man3/SSL_CTX_set_security_level/#default-callback-behaviour
+	 *
+	 *  @since version 3.27.0
+	 */
+	typedef enum
+	{
+		FREERDP_TLS_SECLEVEL_0 = 0,
+		FREERDP_TLS_SECLEVEL_80BIT = 1,
+		FREERDP_TLS_SECLEVEL_112BIT = 2,
+		FREERDP_TLS_SECLEVEL_128BIT = 3,
+		FREERDP_TLS_SECLEVEL_192BIT = 4,
+		FREERDP_TLS_SECLEVEL_256BIT = 5
+	} FreeRDP_TLS_SecLevel;
 
 	/* ARC_CS_PRIVATE_PACKET */
 	typedef struct
@@ -428,12 +462,23 @@ extern "C"
 		MONITOR_ATTRIBUTES attributes;
 	} rdpMonitor;
 
-/* Device Redirection */
-#define RDPDR_DTYP_SERIAL 0x00000001
-#define RDPDR_DTYP_PARALLEL 0x00000002
-#define RDPDR_DTYP_PRINT 0x00000004
-#define RDPDR_DTYP_FILESYSTEM 0x00000008
-#define RDPDR_DTYP_SMARTCARD 0x00000020
+	/** Per-monitor scale override for the FreeRDP_MonitorIds entry at the same index.
+	 *  A factor of 0 keeps the detected value. */
+	typedef struct
+	{
+		UINT32 desktopScaleFactor;
+		UINT32 deviceScaleFactor;
+	} rdpMonitorScale;
+
+	/* Device Redirection */
+	typedef enum
+	{
+		RDPDR_DTYP_SERIAL = 0x00000001,
+		RDPDR_DTYP_PARALLEL = 0x00000002,
+		RDPDR_DTYP_PRINT = 0x00000004,
+		RDPDR_DTYP_FILESYSTEM = 0x00000008,
+		RDPDR_DTYP_SMARTCARD = 0x00000020
+	} FreeRDP_RDPDR_DTYP;
 
 	typedef struct
 	{

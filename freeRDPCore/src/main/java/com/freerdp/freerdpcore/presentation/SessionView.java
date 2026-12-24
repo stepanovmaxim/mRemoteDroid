@@ -123,12 +123,9 @@ public class SessionView extends View
 	/* External Mouse Hover */
 	@Override public boolean onHoverEvent(MotionEvent event)
 	{
-		if (event.getAction() == MotionEvent.ACTION_HOVER_MOVE)
+		// a mouse can hover here before the session is bound
+		if (event.getAction() == MotionEvent.ACTION_HOVER_MOVE && currentSession != null)
 		{
-			// Handle hover move event
-			float x = event.getX();
-			float y = event.getY();
-			// Perform actions based on the hover position (x, y)
 			MotionEvent mappedEvent = mapTouchEvent(event);
 			LibFreeRDP.sendCursorEvent(currentSession.getInstance(), (int)mappedEvent.getX(),
 			                           (int)mappedEvent.getY(), Mouse.getMoveEvent());

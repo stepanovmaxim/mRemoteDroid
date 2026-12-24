@@ -1,5 +1,9 @@
 package com.mremotedroid.app.remote.vnc
 
+import java.security.cert.X509Certificate
+import com.freerdp.freerdpcore.presentation.CertificateDialog
+import com.freerdp.freerdpcore.presentation.SessionIntents
+import com.freerdp.freerdpcore.services.ServerCertificates
 import android.content.Context
 import android.util.Log
 import com.mremotedroid.app.R
@@ -80,6 +84,8 @@ class VncSession(
         }
 
         override fun requestPassword(): String? = ask(Prompt.Secret(null)) as? String
+
+        override fun acceptCertificate(chain: Array<X509Certificate>) = checkCertificate(chain)
     })
 
     @Volatile private var closed = false
@@ -113,11 +119,29 @@ class VncSession(
         }, "vnc").start()
     }
 
+    private fun checkCertificate(chain: Array<X509Certificate>): Boolean {
+        if (!SessionIntents.isCheckCertificates(appContext)) return true
+        val endpoint = if (tunnelTarget != null) ServerCertificates.endpointVia(tunnelTarget.host, host, port.toLong())
+        else ServerCertificates.endpoint(host, port.toLong())
+        val fingerprint = ServerCertificates.fingerprint(chain.first())
+        val known = ServerCertificates.check(appContext, endpoint, fingerprint)
+        if (known == ServerCertificates.Check.TRUSTED || ServerCertificates.isPubliclyTrusted(chain, host)) return true
+        val changed = known == ServerCertificates.Check.CHANGED
+        return when (ask(Prompt.Certificate(endpoint, chain.first(), fingerprint, changed))) {
+            CertificateDialog.ALWAYS -> {
+                ServerCertificates.trust(appContext, endpoint, fingerprint)
+                true
+            }
+            CertificateDialog.ONCE -> true
+            else -> false
+        }
+    }
+
     private fun describe(e: Exception): String = when (e) {
         is RfbClient.AuthException -> appContext.getString(R.string.remote_auth_failed) +
             (e.message?.takeIf { it.isNotBlank() && it != "cancelled" }?.let { " ($it)" } ?: "")
         is RfbClient.UnsupportedSecurityException -> appContext.getString(R.string.vnc_unsupported_security, e.types.joinToString())
-        is EOFException -> appContext.getString(R.string.remote_closed)
+        is EOFException, is RfbClient.CertificateRejectedException -> appContext.getString(R.string.remote_closed)
         is UnknownHostException, is ConnectException, is SocketTimeoutException ->
             appContext.getString(R.string.remote_failed, e.message ?: e.javaClass.simpleName)
         else -> appContext.getString(R.string.remote_failed, e.message ?: e.javaClass.simpleName)

@@ -25,6 +25,7 @@ import com.mremotedroid.app.ui.about.AboutScreen
 import com.mremotedroid.app.ui.credentials.CredentialsScreen
 import com.mremotedroid.app.ui.credentials.CredentialsViewModel
 import com.mremotedroid.app.ui.edit.EditConnectionScreen
+import com.mremotedroid.app.ui.settings.SettingsScreen
 import com.mremotedroid.app.ui.snippets.SnippetsScreen
 import com.mremotedroid.app.ui.edit.EditViewModel
 import com.mremotedroid.app.ui.theme.MRemoteTheme
@@ -126,6 +127,7 @@ private fun AppNav(
                 },
                 onCredentials = { nav.navigate("credentials") },
                 onSnippets = { nav.navigate("snippets") },
+                onSettings = { nav.navigate("settings") },
                 onAbout = { nav.navigate("about") },
                 incomingIntent = incomingIntent
             )
@@ -136,6 +138,9 @@ private fun AppNav(
         }
         composable("snippets") {
             SnippetsScreen(onBack = { nav.popBackStack() })
+        }
+        composable("settings") {
+            SettingsScreen(settings = settings, repo = repo, onBack = { nav.popBackStack() })
         }
         composable("about") {
             AboutScreen(onBack = { nav.popBackStack() })

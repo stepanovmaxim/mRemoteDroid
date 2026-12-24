@@ -1,5 +1,12 @@
 package com.mremotedroid.app.remote.vnc
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import com.mremotedroid.app.launch.EmbeddedRdpLauncher
+import com.mremotedroid.app.data.db.NodeEntity
+import com.freerdp.freerdpcore.presentation.SessionIntents
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,7 +41,10 @@ class VncActivity : ComponentActivity(), VncView.Listener {
 
     private lateinit var vncView: VncView
     private lateinit var status: TextView
-    private var session: VncSession? = null
+    private lateinit var statusBox: LinearLayout
+    private lateinit var reconnect: android.view.View
+    private val current = MutableStateFlow<VncSession?>(null)
+    private val session: VncSession? get() = current.value
     private var promptDialog: AlertDialog? = null
     private lateinit var keyPanel: KeyPanel
     private val modifiers = StickyModifiers { keyPanel }
@@ -50,19 +60,9 @@ class VncActivity : ComponentActivity(), VncView.Listener {
         val s = existing ?: run {
             val (node, login) = RemoteSessions.takePending(intent.getStringExtra(RemoteSessions.EXTRA_PENDING))
                 ?: run { finish(); return }
-            VncSession(
-                context = this,
-                nodeId = node.id,
-                title = node.name.ifBlank { node.hostname },
-                tag = tag!!,
-                host = node.hostname,
-                port = if (node.port in 1..65535) node.port else 5900,
-                username = login.username,
-                password = login.password,
-                tunnelTarget = login.tunnel
-            ).also { RemoteSessions.register(this, it, RemoteSessions.intent(this, VncActivity::class.java, tag)) }
+            createSession(node, login, tag!!)
         }
-        session = s
+        current.value = s
 
         setContentView(buildLayout())
         s.view = vncView
@@ -70,37 +70,69 @@ class VncActivity : ComponentActivity(), VncView.Listener {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() =
-                SessionUi.confirmDisconnect(this@VncActivity, s.state.value !is VncSession.State.Ended) { closeSession() }
+                SessionUi.confirmDisconnect(this@VncActivity, session?.state?.value !is VncSession.State.Ended) { closeSession() }
         })
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { s.prompt.collect { promptDialog = SessionUi.showPrompt(this@VncActivity, s, it, promptDialog) } }
-                launch {
-                    s.state.collect { state ->
-                        status.visibility = if (state is VncSession.State.Connected) android.view.View.GONE
-                        else android.view.View.VISIBLE
-                        status.text = when (state) {
-                            VncSession.State.Connecting -> getString(R.string.remote_connecting, s.title)
-                            VncSession.State.Connected -> ""
-                            is VncSession.State.Ended -> {
-                                RemoteSessions.unregister(this@VncActivity, s)
-                                state.message
-                            }
-                        }
-                    }
-                }
-                launch {
-                    s.serverClipboard.collect { text ->
-                        if (!text.isNullOrEmpty()) {
-                            getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText("vnc", text))
-                            s.serverClipboard.value = null
-                        }
+                current.collectLatest { s -> if (s != null) coroutineScope { follow(s) } }
+            }
+        }
+    }
+
+    private fun CoroutineScope.follow(s: VncSession) {
+        launch { s.prompt.collect { promptDialog = SessionUi.showPrompt(this@VncActivity, s, it, promptDialog) } }
+        launch {
+            s.state.collect { state ->
+                statusBox.visibility = if (state is VncSession.State.Connected) android.view.View.GONE
+                else android.view.View.VISIBLE
+                reconnect.visibility = if (state is VncSession.State.Ended) android.view.View.VISIBLE
+                else android.view.View.GONE
+                status.text = when (state) {
+                    VncSession.State.Connecting -> getString(R.string.remote_connecting, s.title)
+                    VncSession.State.Connected -> ""
+                    is VncSession.State.Ended -> {
+                        RemoteSessions.unregister(this@VncActivity, s)
+                        state.message
                     }
                 }
             }
         }
+        launch {
+            s.serverClipboard.collect { text ->
+                if (!text.isNullOrEmpty()) {
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("vnc", text))
+                    s.serverClipboard.value = null
+                }
+            }
+        }
+    }
+
+    private fun createSession(node: NodeEntity, login: EmbeddedRdpLauncher.Login, tag: String) = VncSession(
+        context = this,
+        nodeId = node.id,
+        title = node.name.ifBlank { node.hostname },
+        tag = tag,
+        host = node.hostname,
+        port = if (node.port in 1..65535) node.port else 5900,
+        username = login.username,
+        password = login.password,
+        tunnelTarget = login.tunnel
+    ).also {
+        it.origin = node to login
+        RemoteSessions.register(this, it, RemoteSessions.intent(this, VncActivity::class.java, tag))
+    }
+
+    /** Opens an ended session again in the same window. */
+    private fun connectAgain() {
+        val old = session ?: return
+        val (node, login) = old.origin ?: return
+        old.view = null
+        val s = createSession(node, login, old.tag)
+        s.view = vncView
+        current.value = s
+        s.connect()
     }
 
     private fun buildLayout(): android.view.View {
@@ -113,6 +145,7 @@ class VncActivity : ComponentActivity(), VncView.Listener {
             listener = this@VncActivity
             isFocusable = true
             isFocusableInTouchMode = true
+            keepScreenOn = SessionIntents.isKeepScreenOn(this@VncActivity)
         }
         frame.addView(vncView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         status = TextView(this).apply {
@@ -121,7 +154,17 @@ class VncActivity : ComponentActivity(), VncView.Listener {
             textSize = 16f
             setPadding(SessionUi.dp(this@VncActivity, 24), 0, SessionUi.dp(this@VncActivity, 24), 0)
         }
-        frame.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        reconnect = SessionUi.reconnectButton(this) { connectAgain() }
+        statusBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            // readable over the last picture of an ended session
+            setBackgroundColor(0xB0000000.toInt())
+            addView(status)
+            addView(reconnect, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = SessionUi.dp(this@VncActivity, 16) })
+        }
+        frame.addView(statusBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         keyPanel = KeyPanel(this).apply {
@@ -228,7 +271,7 @@ class VncActivity : ComponentActivity(), VncView.Listener {
             it.disconnect()
             RemoteSessions.unregister(this, it)
         }
-        session = null
+        current.value = null
         finishAndRemoveTask()
     }
 

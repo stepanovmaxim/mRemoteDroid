@@ -44,7 +44,12 @@ class RfbClient(
 
         /** Asked when the server wants a password and none is stored; null cancels. */
         fun requestPassword(): String?
+
+        /** Whether to go on with a server that shows this certificate (its own first). */
+        fun acceptCertificate(chain: Array<X509Certificate>): Boolean
     }
+
+    class CertificateRejectedException : IOException("certificate rejected")
 
     class AuthException(message: String) : IOException(message)
     class UnsupportedSecurityException(val types: List<Int>) : IOException("security types $types")
@@ -221,6 +226,7 @@ class RfbClient(
      * VNC servers almost always use self-signed certificates.
      */
     private fun startTls() {
+        // checked after the handshake, before any login is sent
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -231,6 +237,11 @@ class RfbClient(
         val tls = context.socketFactory.createSocket(socket, host, port, true) as SSLSocket
         tls.useClientMode = true
         tls.startHandshake()
+        val chain = tls.session.peerCertificates.filterIsInstance<X509Certificate>().toTypedArray()
+        if (!listener.acceptCertificate(chain)) {
+            tls.close()
+            throw CertificateRejectedException()
+        }
         socket = tls
         attachStreams()
     }

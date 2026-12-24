@@ -16,4 +16,13 @@
     <string name="session_notification_text">La sesión sigue conectada en segundo plano. Toca para volver.</string>
     <string name="menu_scale_auto">Escala: automática</string>
     <string name="menu_scale_value">Escala: %1$d%%</string>
+    <string name="session_reconnecting">Conexión perdida. Reconectando…</string>
+    <string name="cert_new_title">Certificado sin verificar</string>
+    <string name="cert_changed_title">El certificado ha cambiado</string>
+    <string name="cert_new_message">No se puede verificar la identidad de %1$s: su certificado es autofirmado o procede de una entidad desconocida. Es habitual en servidores Windows de una red de empresa.</string>
+    <string name="cert_changed_message">%1$s tiene ahora un certificado distinto del que aceptaste. Windows renueva su propio certificado cada seis meses aproximadamente, así que suele ser inofensivo, pero también puede significar que alguien intercepta la conexión.</string>
+    <string name="cert_details">Emitido para: %1$s\nEmitido por: %2$s\nVálido hasta: %3$s</string>
+    <string name="cert_settings_hint">Puedes desactivar esta comprobación en los ajustes de la aplicación.</string>
+    <string name="cert_always">Confiar siempre</string>
+    <string name="cert_once">Solo esta vez</string>
 </resources>

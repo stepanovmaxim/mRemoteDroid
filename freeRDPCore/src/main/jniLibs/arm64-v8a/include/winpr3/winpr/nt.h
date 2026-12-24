@@ -1013,6 +1013,7 @@
 #define STATUS_VDM_DISALLOWED STATUS_CAST(NTSTATUS, 0xC0000414)
 #define STATUS_HUNG_DISPLAY_DRIVER_THREAD STATUS_CAST(NTSTATUS, 0xC0000415)
 //#define STATUS_INVALID_CRUNTIME_PARAMETER				STATUS_CAST(NTSTATUS,0xC0000417)
+#define STATUS_NTLM_BLOCKED STATUS_CAST(NTSTATUS, 0xC0000418L)
 //#define STATUS_ASSERTION_FAILURE					STATUS_CAST(NTSTATUS,0xC0000420L)
 #define STATUS_CALLBACK_POP_STACK STATUS_CAST(NTSTATUS, 0xC0000423)
 #define STATUS_WOW_ASSERTION STATUS_CAST(NTSTATUS, 0xC0009898)
@@ -1262,8 +1263,9 @@
 /* Defined in winternl.h, always define since we do not include this header */
 
 /* defined in ntstatus.h */
-#if !defined(NTSTATUS_FROM_WIN32) && !defined(INLINE_NTSTATUS_FROM_WIN32)
-static INLINE NTSTATUS NTSTATUS_FROM_WIN32(long x)
+#if !defined(NTSTATUS_FROM_WIN32) && !defined(inline_NTSTATUS_FROM_WIN32)
+WINPR_ATTR_NODISCARD
+static inline NTSTATUS NTSTATUS_FROM_WIN32(long x)
 {
 	return x <= 0 ? STATUS_CAST(NTSTATUS, x)
 	              : STATUS_CAST(NTSTATUS, ((x)&0x0000FFFF) | (0x7 << 16) | 0xC0000000);
@@ -1327,7 +1329,7 @@ typedef enum
 	FileMailslotSetInformation,
 	FileCompressionInformation,
 	FileObjectIdInformation,
-	FileUnknownInformation1,
+	FileCompletionInformation,
 	FileMoveClusterInformation,
 	FileQuotaInformation,
 	FileReparsePointInformation,
@@ -1549,6 +1551,7 @@ extern "C"
 {
 #endif
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API PTEB NtCurrentTeb(void);
 
 #ifdef __cplusplus
@@ -1562,8 +1565,20 @@ extern "C"
 {
 #endif
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API const char* NtStatus2Tag(NTSTATUS ntstatus);
+	WINPR_ATTR_NODISCARD
 	WINPR_API const char* Win32ErrorCode2Tag(UINT16 code);
+
+	/** @brief convert a \ref FILE_INFORMATION_CLASS to a string
+	 *
+	 *  @param value The \ref FILE_INFORMATION_CLASS to convert
+	 *
+	 *  @return A string representation of the value or "UNKNOWN" for invalid values
+	 *  @since version 3.13.0
+	 */
+	WINPR_ATTR_NODISCARD
+	WINPR_API const char* FSInformationClass2Tag(UINT32 value);
 
 #ifdef __cplusplus
 }

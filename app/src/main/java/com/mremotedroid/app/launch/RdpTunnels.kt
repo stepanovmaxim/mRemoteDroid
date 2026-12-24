@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.freerdp.freerdpcore.application.GlobalApp
+import com.freerdp.freerdpcore.services.ServerCertificates
 import com.mremotedroid.app.R
 import com.mremotedroid.app.data.db.NodeEntity
 import com.mremotedroid.app.remote.RemoteSession
@@ -88,21 +89,25 @@ class RdpTunnelStart(
             val gateway = node.gatewayHostname.trim()
             val localPort: Int
             val gatewayOverride: String?
+            val endpoint: String
             if (gateway.isNotEmpty()) {
                 val (host, port) = splitHostPort(gateway, 443)
                 localPort = t.forward(host, port)
                 gatewayOverride = "127.0.0.1:$localPort"
+                endpoint = ServerCertificates.endpointVia(target.host, host, port.toLong())
             } else {
-                localPort = t.forward(node.hostname, if (node.port in 1..65535) node.port else 3389)
+                val port = if (node.port in 1..65535) node.port else 3389
+                localPort = t.forward(node.hostname, port)
                 gatewayOverride = null
+                endpoint = ServerCertificates.endpointVia(target.host, node.hostname, port.toLong())
             }
             RdpTunnels.attach(tag, t)
             Handler(Looper.getMainLooper()).post {
                 if (cancelled) return@post
                 val result = if (gatewayOverride != null) {
-                    EmbeddedRdpLauncher.startRdp(appContext, node, login, node.hostname, node.port, gatewayOverride)
+                    EmbeddedRdpLauncher.startRdp(appContext, node, login, node.hostname, node.port, gatewayOverride, endpoint)
                 } else {
-                    EmbeddedRdpLauncher.startRdp(appContext, node, login, "127.0.0.1", localPort, null)
+                    EmbeddedRdpLauncher.startRdp(appContext, node, login, "127.0.0.1", localPort, null, endpoint)
                 }
                 _state.value = when (result) {
                     is EmbeddedRdpLauncher.Result.Error -> State.Failed(result.message)

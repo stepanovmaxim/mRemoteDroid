@@ -28,7 +28,9 @@
 /* #undef WITH_WIN8 */
 #define WITH_AAD
 /* #undef WITH_CAIRO */
+/* #undef WITH_LIBSMB2 */
 /* #undef WITH_SWSCALE */
+/* #undef WITH_SWSCALE_LOADING */
 /* #undef WITH_RDPSND_DSOUND */
 
 /* #undef WITH_WINMM */
@@ -38,6 +40,8 @@
 /* #undef WITH_PULSE */
 /* #undef WITH_IOSAUDIO */
 #define WITH_OPENSLES
+#define WITH_AAUDIO
+/* #undef WITH_SDL_AUDIO */
 /* #undef WITH_GSM */
 /* #undef WITH_LAME */
 /** If defined Opus codec support is available.
@@ -52,13 +56,27 @@
 /* #undef WITH_OPENH264 */
 /* #undef WITH_OPENH264_LOADING */
 /* #undef WITH_VIDEO_FFMPEG */
+/* #undef WITH_APPLE_VIDEOTOOLBOX */
+/* #undef WITH_H264_WEBCODECS */
 /* #undef WITH_DSP_EXPERIMENTAL */
 /* #undef WITH_DSP_FFMPEG */
 /* #undef WITH_OPENCL */
 /* #undef WITH_MEDIA_FOUNDATION */
 /* #undef WITH_MEDIACODEC */
+/* #undef WITH_GFX_AV1 */
+/* #undef WITH_GFX_AV2 */
+/* #undef WITH_GFX_AV2_I444 */
+/* #undef WITH_GFX_AZURE */
+/* #undef WITH_RDPEUDP */
+/** If defined, the server supports UDP multitransport and freerdp/server/udp.h is installed.
+ *  This requires WITH_RDPEUDP, which only signified client support before version 3.34.0.
+ *  Use -DWITH_RDPEUDP_SERVER=OFF to exclude it.
+ *
+ *  \since version 3.34.0
+ */
+/* #undef WITH_RDPEUDP_SERVER */
 
-/* #undef WITH_VAAPI */
+/* #undef WITH_FFMPEG_HWACCEL */
 
 #define WITH_CHANNELS
 #define WITH_CLIENT_CHANNELS
@@ -89,6 +107,7 @@
 #define CHANNEL_DRIVE
 #define CHANNEL_DRIVE_CLIENT
 /* #undef CHANNEL_DRIVE_SERVER */
+
 #define CHANNEL_ECHO
 #define CHANNEL_ECHO_CLIENT
 #define CHANNEL_ECHO_SERVER
@@ -134,9 +153,22 @@
 #define CHANNEL_RDPECAM
 /* #undef CHANNEL_RDPECAM_CLIENT */
 #define CHANNEL_RDPECAM_SERVER
+/* #undef CHANNEL_RDPEAR */
+/* #undef CHANNEL_RDPEAR_CLIENT */
+/* #undef CHANNEL_RDPEAR_SERVER */
+/* #undef CHANNEL_RDPEWA */
+/* #undef CHANNEL_RDPEWA_CLIENT */
+/* #undef CHANNEL_RDPEWA_SERVER */
 #define CHANNEL_RDPEI
 #define CHANNEL_RDPEI_CLIENT
 #define CHANNEL_RDPEI_SERVER
+/** If defined the Core Input channel ([MS-RDPECI]) is available.
+ *
+ *  \since version 3.35.0
+ */
+#define CHANNEL_RDPECI
+#define CHANNEL_RDPECI_CLIENT
+/* #undef CHANNEL_RDPECI_SERVER */
 #define CHANNEL_RDPGFX
 #define CHANNEL_RDPGFX_CLIENT
 #define CHANNEL_RDPGFX_SERVER
@@ -150,7 +182,7 @@
  *
  *  \since version 3.0.0
  */
-/* #undef CHANNEL_RDPEMSC_CLIENT */
+#define CHANNEL_RDPEMSC_CLIENT
 
 /** If defined mouse cursor channel support is available.
  *
@@ -212,9 +244,6 @@
 /* #undef WITH_DEBUG_URBDRC */
 /* #undef WITH_DEBUG_TRANSPORT */
 /* #undef WITH_DEBUG_WND */
-/* #undef WITH_DEBUG_X11 */
-/* #undef WITH_DEBUG_X11_LOCAL_MOVESIZE */
-/* #undef WITH_DEBUG_XV */
 /* #undef WITH_DEBUG_RINGBUFFER */
 
 /* Proxy */
@@ -226,5 +255,28 @@
  *  \since version 3.0.0
  */
 #define HAVE_AF_VSOCK_H
+
+/** If library is build without these do permanently hide symbols
+ *
+ * \since version 3.17.2
+ */
+#if !defined(WITHOUT_FREERDP_3x_DEPRECATED)
+/* #undef WITHOUT_FREERDP_3x_DEPRECATED */
+#endif
+
+/** Build FILE_DIRECTORY_INFORMATION::FileName with type WCHAR instead of char
+ *
+ * @since version 3.20.0
+ */
+/* #undef WITH_WCHAR_FILE_DIRECTORY_INFORMATION */
+
+/** Enforce the TLS AEAD cryptographic data limit (RFC 8446 §5.5): on a TLS 1.3
+ *  connection the traffic keys are rekeyed in place once a per-direction byte
+ *  threshold is reached; if the rekey fails the connection is cut. On non-TLS-1.3
+ *  connections a rekey is not possible and the connection is left as is. When
+ *  undefined the whole feature is compiled out.
+ * @since version 3.31.0
+ */
+/* #undef WITH_TLS_DATA_LIMIT */
 
 #endif /* FREERDP_CONFIG_H */

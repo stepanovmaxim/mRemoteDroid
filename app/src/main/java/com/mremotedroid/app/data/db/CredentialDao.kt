@@ -18,6 +18,12 @@ interface CredentialDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(credential: CredentialEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(credentials: List<CredentialEntity>)
+
+    @Query("DELETE FROM credentials")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM credentials WHERE id = :id")
     suspend fun deleteById(id: String)
 }

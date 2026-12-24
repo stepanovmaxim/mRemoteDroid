@@ -1,11 +1,17 @@
 package com.mremotedroid.app.remote
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.widget.Button
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import com.freerdp.freerdpcore.presentation.CertificateDialog
 import com.freerdp.freerdpcore.presentation.KeyPanel
 import com.mremotedroid.app.R
 
@@ -29,6 +35,9 @@ object SessionUi {
                 .setPositiveButton(R.string.hostkey_trust) { _, _ -> session.answer(true) }
                 .setNegativeButton(R.string.action_cancel) { _, _ -> session.answer(false) }
                 .show()
+            is Prompt.Certificate -> CertificateDialog.show(
+                activity, prompt.server, prompt.certificate, prompt.fingerprint, prompt.changed
+            ) { session.answer(it) }
             is Prompt.Secret -> {
                 val field = EditText(activity).apply {
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -61,6 +70,25 @@ object SessionUi {
             .setNegativeButton(R.string.action_cancel, null)
             .setNeutralButton(R.string.action_to_list) { _, _ -> activity.moveTaskToBack(true) }
             .show()
+    }
+
+    /** The button of an ended session that opens it again. */
+    fun reconnectButton(activity: Activity, onClick: () -> Unit) = Button(activity).apply {
+        setText(R.string.action_reconnect)
+        isAllCaps = false
+        textSize = 15f
+        setTextColor(Color.WHITE)
+        setPadding(dp(activity, 24), dp(activity, 12), dp(activity, 24), dp(activity, 12))
+        stateListAnimator = null
+        background = RippleDrawable(
+            ColorStateList.valueOf(0x40FFFFFF),
+            GradientDrawable().apply {
+                setColor(0xFF1F6FB2.toInt())
+                cornerRadius = dp(activity, 24).toFloat()
+            },
+            null
+        )
+        setOnClickListener { onClick() }
     }
 
     fun dp(activity: Activity, v: Int) = (v * activity.resources.displayMetrics.density).toInt()

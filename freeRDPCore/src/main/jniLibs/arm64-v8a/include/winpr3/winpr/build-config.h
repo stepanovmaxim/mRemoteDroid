@@ -5,8 +5,9 @@
 #define WINPR_KEYMAP_PATH ""
 #define WINPR_PLUGIN_PATH ""
 
-#define WINPR_INSTALL_PREFIX "/home/runner/work/mRemoteDroid/mRemoteDroid/FreeRDP/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a"
-#define WINPR_INSTALL_SYSCONFDIR "/home/runner/work/mRemoteDroid/mRemoteDroid/FreeRDP/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a/etc"
+#define WINPR_INSTALL_PREFIX "/home/runner/work/mRemoteDroid/mRemoteDroid/jniLibs/arm64-v8a"
+#define WINPR_INSTALL_SYSCONFDIR "/home/runner/work/mRemoteDroid/mRemoteDroid/jniLibs/arm64-v8a/etc"
+#define WINPR_INSTALL_LOCALEDIR "/home/runner/work/mRemoteDroid/mRemoteDroid/jniLibs/arm64-v8a/share/locale"
 
 #define WINPR_LIBRARY_PATH ""
 

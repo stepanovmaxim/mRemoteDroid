@@ -68,7 +68,7 @@ class TreeViewModel(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query
 
-    private val _sort = MutableStateFlow(SortMode.NAME_ASC)
+    private val _sort = MutableStateFlow(storedSort())
     val sort: StateFlow<SortMode> = _sort
 
     private val _unlocked = MutableStateFlow(false)
@@ -87,7 +87,8 @@ class TreeViewModel(
     private val _message = MutableStateFlow<TreeMessage?>(null)
     val message: StateFlow<TreeMessage?> = _message
 
-    val biometricLockEnabled: Boolean get() = settings.biometricLock
+    /** Whether reading stored passwords in bulk (an export) needs an unlock first. */
+    val locked: Boolean get() = settings.biometricLock && !_unlocked.value
 
     val credentials: StateFlow<List<CredentialEntity>> =
         repo.observeCredentials().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -100,10 +101,20 @@ class TreeViewModel(
     val pendingConfCons: StateFlow<ByteArray?> = _pendingConfCons
 
     fun setQuery(q: String) { _query.value = q }
-    fun setSort(mode: SortMode) { _sort.value = mode }
+    fun setSort(mode: SortMode) {
+        _sort.value = mode
+        settings.sort = mode.name
+    }
+
+    private fun storedSort() = SortMode.entries.find { it.name == settings.sort } ?: SortMode.NAME_ASC
+
+    /** Picks up what the settings screen or a restored backup changed. */
+    fun reloadSettings() {
+        _sort.value = storedSort()
+        _showReachability.value = settings.showReachability
+    }
     fun clearMessage() { _message.value = null }
     fun markUnlocked() { _unlocked.value = true }
-    fun setBiometricLock(enabled: Boolean) { settings.biometricLock = enabled }
 
     suspend fun loginFor(node: NodeEntity): ResolvedLogin = repo.resolveLogin(node)
 
@@ -136,12 +147,6 @@ class TreeViewModel(
 
     private val _showReachability = MutableStateFlow(settings.showReachability)
     val showReachability: StateFlow<Boolean> = _showReachability
-
-    fun setShowReachability(enabled: Boolean) {
-        settings.showReachability = enabled
-        _showReachability.value = enabled
-        if (enabled) refreshReachability(force = true)
-    }
 
     /** Checks which connections answer; recent results are reused unless [force]. */
     fun refreshReachability(force: Boolean = false) {
@@ -183,6 +188,20 @@ class TreeViewModel(
 
     fun createFolder(parentId: String?, name: String) = viewModelScope.launch {
         repo.createFolder(parentId, name)
+    }
+
+    fun rename(node: NodeEntity, name: String) = viewModelScope.launch { repo.rename(node.id, name) }
+
+    fun move(node: NodeEntity, parentId: String?) = viewModelScope.launch { repo.move(node.id, parentId) }
+
+    /** The folders [node] can go into, in tree order with their depth. */
+    suspend fun moveTargets(node: NodeEntity): List<TreeRow> {
+        val all = repo.allNodes()
+        val excluded = ConnectionRepository.subtree(all, node.id)
+        return computeRows(
+            all.filter { it.nodeType == NodeEntity.TYPE_FOLDER && it.id !in excluded }.map { it.copy(expanded = true) },
+            "", SortMode.NAME_ASC
+        )
     }
 
     /** Imports the chosen files; a confCons.xml first waits for its file password. */

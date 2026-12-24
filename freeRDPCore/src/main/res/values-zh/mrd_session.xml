@@ -16,4 +16,13 @@
     <string name="session_notification_text">会话将在后台保持连接。点按即可返回。</string>
     <string name="menu_scale_auto">缩放：自动</string>
     <string name="menu_scale_value">缩放：%1$d%%</string>
+    <string name="session_reconnecting">连接已断开，正在重新连接…</string>
+    <string name="cert_new_title">证书未经验证</string>
+    <string name="cert_changed_title">证书已更改</string>
+    <string name="cert_new_message">无法验证 %1$s 的身份：其证书为自签名证书或由未知机构颁发。公司内网的 Windows 服务器通常如此。</string>
+    <string name="cert_changed_message">%1$s 的证书与您之前信任的证书不同。Windows 大约每六个月更新一次自己的证书，因此通常无害，但也可能表示有人正在拦截连接。</string>
+    <string name="cert_details">颁发给：%1$s\n颁发者：%2$s\n有效期至：%3$s</string>
+    <string name="cert_settings_hint">可以在应用设置中关闭此检查。</string>
+    <string name="cert_always">始终信任</string>
+    <string name="cert_once">仅此一次</string>
 </resources>

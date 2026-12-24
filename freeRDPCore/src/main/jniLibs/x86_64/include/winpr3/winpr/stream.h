@@ -45,20 +45,39 @@ extern "C"
 		size_t length;
 		size_t capacity;
 
-		DWORD count;
+		volatile LONG count;
 		wStreamPool* pool;
 		BOOL isAllocatedStream;
 		BOOL isOwner;
 	} wStream;
 
-	static INLINE size_t Stream_Capacity(const wStream* _s);
+	/** @brief helper initializing a \b wStream context
+	 *
+	 * @return The initialized context
+	 * @since version 3.24.0
+	 */
+	WINPR_ATTR_NODISCARD
+	static inline wStream Stream_Init(void)
+	{
+		const wStream empty = { nullptr, nullptr, 0, 0, 0, nullptr, FALSE, FALSE };
+		return empty;
+	}
+
+	WINPR_ATTR_NODISCARD static inline size_t Stream_Capacity(const wStream* _s);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API size_t Stream_GetRemainingCapacity(const wStream* _s);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API size_t Stream_GetRemainingLength(const wStream* _s);
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_EnsureCapacity(wStream* s, size_t size);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_EnsureRemainingCapacity(wStream* s, size_t size);
 
-#define WINPR_STREAM_CAST(t, val) WINPR_CXX_COMPAT_CAST(t, val)
+#define WINPR_STREAM_CAST(t, val) WINPR_PACKED_ALIGN_CAST(t, val)
 
 #define Stream_CheckAndLogRequiredCapacityOfSize(tag, s, nmemb, size)                         \
 	Stream_CheckAndLogRequiredCapacityEx(tag, WLOG_WARN, s, nmemb, size, "%s(%s:%" PRIuz ")", \
@@ -66,9 +85,12 @@ extern "C"
 #define Stream_CheckAndLogRequiredCapacity(tag, s, len) \
 	Stream_CheckAndLogRequiredCapacityOfSize((tag), (s), (len), 1)
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredCapacityEx(const char* tag, DWORD level, wStream* s,
 	                                                    size_t nmemb, size_t size, const char* fmt,
 	                                                    ...);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredCapacityExVa(const char* tag, DWORD level, wStream* s,
 	                                                      size_t nmemb, size_t size,
 	                                                      const char* fmt, va_list args);
@@ -80,9 +102,12 @@ extern "C"
 #define Stream_CheckAndLogRequiredCapacityWLog(log, s, len) \
 	Stream_CheckAndLogRequiredCapacityOfSizeWLog((log), (s), (len), 1)
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredCapacityWLogEx(wLog* log, DWORD level, wStream* s,
 	                                                        size_t nmemb, size_t size,
 	                                                        const char* fmt, ...);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredCapacityWLogExVa(wLog* log, DWORD level, wStream* s,
 	                                                          size_t nmemb, size_t size,
 	                                                          const char* fmt, va_list args);
@@ -91,7 +116,9 @@ extern "C"
 
 	WINPR_ATTR_MALLOC(Stream_Free, 1)
 	WINPR_API wStream* Stream_New(BYTE* buffer, size_t size);
+
 	WINPR_API wStream* Stream_StaticConstInit(wStream* s, const BYTE* buffer, size_t size);
+
 	WINPR_API wStream* Stream_StaticInit(wStream* s, BYTE* buffer, size_t size);
 
 #define Stream_CheckAndLogRequiredLengthOfSize(tag, s, nmemb, size)                         \
@@ -100,9 +127,12 @@ extern "C"
 #define Stream_CheckAndLogRequiredLength(tag, s, len) \
 	Stream_CheckAndLogRequiredLengthOfSize(tag, s, len, 1)
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredLengthEx(const char* tag, DWORD level, wStream* s,
 	                                                  size_t nmemb, size_t size, const char* fmt,
 	                                                  ...);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredLengthExVa(const char* tag, DWORD level, wStream* s,
 	                                                    size_t nmemb, size_t size, const char* fmt,
 	                                                    va_list args);
@@ -113,26 +143,28 @@ extern "C"
 #define Stream_CheckAndLogRequiredLengthWLog(log, s, len) \
 	Stream_CheckAndLogRequiredLengthOfSizeWLog(log, s, len, 1)
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredLengthWLogEx(wLog* log, DWORD level, wStream* s,
 	                                                      size_t nmemb, size_t size,
 	                                                      const char* fmt, ...);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_CheckAndLogRequiredLengthWLogExVa(wLog* log, DWORD level, wStream* s,
 	                                                        size_t nmemb, size_t size,
 	                                                        const char* fmt, va_list args);
 
-	static INLINE void Stream_Seek(wStream* s, size_t _offset)
+	static inline void Stream_Seek(wStream* s, size_t _offset)
 	{
 		WINPR_ASSERT(s);
 		WINPR_ASSERT(Stream_GetRemainingCapacity(s) >= _offset);
 		s->pointer += (_offset);
 	}
 
-	static INLINE void Stream_Rewind(wStream* s, size_t _offset)
+	static inline void Stream_Rewind(wStream* s, size_t _offset)
 	{
-		size_t cur = 0;
 		WINPR_ASSERT(s);
 		WINPR_ASSERT(s->buffer <= s->pointer);
-		cur = WINPR_STREAM_CAST(size_t, s->pointer - s->buffer);
+		const size_t cur = WINPR_ASSERTING_INT_CAST(size_t, s->pointer - s->buffer);
 		WINPR_ASSERT(cur >= _offset);
 		if (cur >= _offset)
 			s->pointer -= (_offset);
@@ -140,7 +172,7 @@ extern "C"
 			s->pointer = s->buffer;
 	}
 
-	static INLINE UINT8 stream_read_u8(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT8 stream_read_u8(wStream* _s, BOOL seek)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(Stream_GetRemainingLength(_s) >= sizeof(UINT8));
@@ -151,7 +183,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT8 stream_read_i8(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT8 stream_read_i8(wStream* _s, BOOL seek)
 	{
 		const INT8 v = winpr_Data_Get_INT8(_s->pointer);
 		if (seek)
@@ -159,7 +191,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT16 stream_read_u16_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT16 stream_read_u16_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT16);
 		WINPR_ASSERT(_s);
@@ -171,7 +203,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT16 stream_read_u16_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT16 stream_read_u16_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT16);
 		WINPR_ASSERT(_s);
@@ -183,7 +215,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT16 stream_read_i16_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT16 stream_read_i16_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT16);
 		WINPR_ASSERT(_s);
@@ -195,7 +227,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT16 stream_read_i16_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT16 stream_read_i16_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT16);
 		WINPR_ASSERT(_s);
@@ -207,7 +239,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT32 stream_read_u32_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT32 stream_read_u32_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT32);
 		WINPR_ASSERT(_s);
@@ -219,7 +251,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT32 stream_read_u32_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT32 stream_read_u32_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT32);
 		WINPR_ASSERT(_s);
@@ -231,7 +263,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT32 stream_read_i32_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT32 stream_read_i32_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT32);
 		WINPR_ASSERT(_s);
@@ -243,7 +275,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT32 stream_read_i32_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT32 stream_read_i32_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT32);
 		WINPR_ASSERT(_s);
@@ -255,7 +287,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT64 stream_read_u64_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT64 stream_read_u64_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT64);
 		WINPR_ASSERT(_s);
@@ -267,7 +299,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE UINT64 stream_read_u64_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline UINT64 stream_read_u64_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(UINT64);
 		WINPR_ASSERT(_s);
@@ -279,7 +311,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT64 stream_read_i64_le(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT64 stream_read_i64_le(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT64);
 		WINPR_ASSERT(_s);
@@ -291,7 +323,7 @@ extern "C"
 		return v;
 	}
 
-	static INLINE INT64 stream_read_i64_be(wStream* _s, BOOL seek)
+	WINPR_ATTR_NODISCARD static inline INT64 stream_read_i64_be(wStream* _s, BOOL seek)
 	{
 		const size_t typesize = sizeof(INT64);
 		WINPR_ASSERT(_s);
@@ -309,7 +341,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT8 Stream_Get_UINT8(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT8 Stream_Get_UINT8(wStream* _s)
 	{
 		return stream_read_u8(_s, TRUE);
 	}
@@ -320,7 +352,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT8 Stream_Get_INT8(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT8 Stream_Get_INT8(wStream* _s)
 	{
 		return stream_read_i8(_s, TRUE);
 	}
@@ -331,7 +363,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT16 Stream_Get_UINT16(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT16 Stream_Get_UINT16(wStream* _s)
 	{
 		return stream_read_u16_le(_s, TRUE);
 	}
@@ -342,7 +374,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT16 Stream_Get_INT16(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT16 Stream_Get_INT16(wStream* _s)
 	{
 		return stream_read_i16_le(_s, TRUE);
 	}
@@ -353,7 +385,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT16 Stream_Get_UINT16_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT16 Stream_Get_UINT16_BE(wStream* _s)
 	{
 		return stream_read_u16_be(_s, TRUE);
 	}
@@ -364,7 +396,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT16 Stream_Get_INT16_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT16 Stream_Get_INT16_BE(wStream* _s)
 	{
 		return stream_read_i16_be(_s, TRUE);
 	}
@@ -375,7 +407,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT32 Stream_Get_UINT32(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT32 Stream_Get_UINT32(wStream* _s)
 	{
 		return stream_read_u32_le(_s, TRUE);
 	}
@@ -386,7 +418,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT32 Stream_Get_INT32(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT32 Stream_Get_INT32(wStream* _s)
 	{
 		return stream_read_i32_le(_s, TRUE);
 	}
@@ -397,7 +429,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT32 Stream_Get_UINT32_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT32 Stream_Get_UINT32_BE(wStream* _s)
 	{
 		return stream_read_u32_be(_s, TRUE);
 	}
@@ -408,7 +440,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT32 Stream_Get_INT32_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT32 Stream_Get_INT32_BE(wStream* _s)
 	{
 		return stream_read_i32_be(_s, TRUE);
 	}
@@ -419,7 +451,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT64 Stream_Get_UINT64(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT64 Stream_Get_UINT64(wStream* _s)
 	{
 		return stream_read_u64_le(_s, TRUE);
 	}
@@ -430,7 +462,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT64 Stream_Get_INT64(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT64 Stream_Get_INT64(wStream* _s)
 	{
 		return stream_read_i64_le(_s, TRUE);
 	}
@@ -441,7 +473,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT64 Stream_Get_UINT64_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT64 Stream_Get_UINT64_BE(wStream* _s)
 	{
 		return stream_read_u64_be(_s, TRUE);
 	}
@@ -452,7 +484,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT64 Stream_Get_INT64_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT64 Stream_Get_INT64_BE(wStream* _s)
 	{
 		return stream_read_i64_be(_s, TRUE);
 	}
@@ -463,7 +495,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT8 Stream_Peek_Get_UINT8(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT8 Stream_Peek_Get_UINT8(wStream* _s)
 	{
 		return stream_read_u8(_s, FALSE);
 	}
@@ -474,7 +506,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT8 Stream_Peek_Get_INT8(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT8 Stream_Peek_Get_INT8(wStream* _s)
 	{
 		return stream_read_i8(_s, FALSE);
 	}
@@ -485,7 +517,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT16 Stream_Peek_Get_UINT16(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT16 Stream_Peek_Get_UINT16(wStream* _s)
 	{
 		return stream_read_u16_le(_s, FALSE);
 	}
@@ -496,7 +528,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT16 Stream_Peek_Get_INT16(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT16 Stream_Peek_Get_INT16(wStream* _s)
 	{
 		return stream_read_i16_le(_s, FALSE);
 	}
@@ -507,7 +539,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT16 Stream_Peek_Get_UINT16_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT16 Stream_Peek_Get_UINT16_BE(wStream* _s)
 	{
 		return stream_read_u16_be(_s, FALSE);
 	}
@@ -518,7 +550,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT16 Stream_Peek_Get_INT16_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT16 Stream_Peek_Get_INT16_BE(wStream* _s)
 	{
 		return stream_read_i16_be(_s, FALSE);
 	}
@@ -529,7 +561,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT32 Stream_Peek_Get_UINT32(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT32 Stream_Peek_Get_UINT32(wStream* _s)
 	{
 		return stream_read_u32_le(_s, FALSE);
 	}
@@ -540,7 +572,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT32 Stream_Peek_Get_INT32(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT32 Stream_Peek_Get_INT32(wStream* _s)
 	{
 		return stream_read_i32_le(_s, FALSE);
 	}
@@ -551,7 +583,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT32 Stream_Peek_Get_UINT32_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT32 Stream_Peek_Get_UINT32_BE(wStream* _s)
 	{
 		return stream_read_u32_be(_s, FALSE);
 	}
@@ -562,7 +594,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT32 Stream_Peek_Get_INT32_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT32 Stream_Peek_Get_INT32_BE(wStream* _s)
 	{
 		return stream_read_i32_be(_s, FALSE);
 	}
@@ -573,7 +605,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT64 Stream_Peek_Get_UINT64(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT64 Stream_Peek_Get_UINT64(wStream* _s)
 	{
 		return stream_read_u64_le(_s, FALSE);
 	}
@@ -584,7 +616,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT64 Stream_Peek_Get_INT64(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT64 Stream_Peek_Get_INT64(wStream* _s)
 	{
 		return stream_read_i64_le(_s, FALSE);
 	}
@@ -595,7 +627,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE UINT64 Stream_Peek_Get_UINT64_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline UINT64 Stream_Peek_Get_UINT64_BE(wStream* _s)
 	{
 		return stream_read_u64_be(_s, FALSE);
 	}
@@ -606,7 +638,7 @@ extern "C"
 	 * @return an integer
 	 * @since version 3.9.0
 	 */
-	static INLINE INT64 Stream_Peek_Get_INT64_BE(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline INT64 Stream_Peek_Get_INT64_BE(wStream* _s)
 	{
 		return stream_read_i64_be(_s, FALSE);
 	}
@@ -695,7 +727,7 @@ extern "C"
 		_v = stream_read_i64_be(_s, TRUE); \
 	} while (0)
 
-	static INLINE void Stream_Read(wStream* _s, void* _b, size_t _n)
+	static inline void Stream_Read(wStream* _s, void* _b, size_t _n)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_b || (_n == 0));
@@ -788,7 +820,7 @@ extern "C"
 		_v = stream_read_i64_be(_s, FALSE); \
 	} while (0)
 
-	static INLINE void Stream_Peek(const wStream* _s, void* _b, size_t _n)
+	static inline void Stream_Peek(const wStream* _s, void* _b, size_t _n)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_b || (_n == 0));
@@ -808,10 +840,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_INT8 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_INT8_unchecked(wStream* _s, INT8 _v)
+	static inline void Stream_Write_INT8_unchecked(wStream* _s, INT8 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -833,10 +865,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT8 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT8_unchecked(wStream* _s, UINT8 _v)
+	static inline void Stream_Write_UINT8_unchecked(wStream* _s, UINT8 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -859,10 +891,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_INT16 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_INT16_unchecked(wStream* _s, INT16 _v)
+	static inline void Stream_Write_INT16_unchecked(wStream* _s, INT16 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -885,10 +917,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT16 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT16_unchecked(wStream* _s, UINT16 _v)
+	static inline void Stream_Write_UINT16_unchecked(wStream* _s, UINT16 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -911,10 +943,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT16_BE instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT16_BE_unchecked(wStream* _s, UINT16 _v)
+	static inline void Stream_Write_UINT16_BE_unchecked(wStream* _s, UINT16 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -937,12 +969,12 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT16_BE instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 *
 	 * @since version 3.10.0
 	 */
-	static INLINE void Stream_Write_INT16_BE_unchecked(wStream* _s, INT16 _v)
+	static inline void Stream_Write_INT16_BE_unchecked(wStream* _s, INT16 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -965,10 +997,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT24_BE instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT24_BE_unchecked(wStream* _s, UINT32 _v)
+	static inline void Stream_Write_UINT24_BE_unchecked(wStream* _s, UINT32 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -993,10 +1025,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_INT32 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_INT32_unchecked(wStream* _s, INT32 _v)
+	static inline void Stream_Write_INT32_unchecked(wStream* _s, INT32 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1019,12 +1051,12 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_INT32 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 *
 	 * @since version 3.10.0
 	 */
-	static INLINE void Stream_Write_INT32_BE_unchecked(wStream* _s, INT32 _v)
+	static inline void Stream_Write_INT32_BE_unchecked(wStream* _s, INT32 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1047,10 +1079,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT32 instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT32_unchecked(wStream* _s, UINT32 _v)
+	static inline void Stream_Write_UINT32_unchecked(wStream* _s, UINT32 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1073,10 +1105,10 @@ extern "C"
 	 *
 	 * Do not use directly, use the define @ref Stream_Write_UINT32_BE instead
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT32_BE_unchecked(wStream* _s, UINT32 _v)
+	static inline void Stream_Write_UINT32_BE_unchecked(wStream* _s, UINT32 _v)
 	{
 		WINPR_ASSERT(Stream_GetRemainingCapacity(_s) >= 4);
 
@@ -1087,10 +1119,10 @@ extern "C"
 	/** @brief writes a \b UINT64 as \b little endian to a \b wStream. The stream must be large
 	 * enough to hold the data.
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT64(wStream* _s, UINT64 _v)
+	static inline void Stream_Write_UINT64(wStream* _s, UINT64 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1103,10 +1135,10 @@ extern "C"
 	/** @brief writes a \b UINT64 as \b big endian to a \b wStream. The stream must be large enough
 	 * to hold the data.
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 */
-	static INLINE void Stream_Write_UINT64_BE(wStream* _s, UINT64 _v)
+	static inline void Stream_Write_UINT64_BE(wStream* _s, UINT64 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1119,11 +1151,11 @@ extern "C"
 	/** @brief writes a \b INT64 as \b little endian to a \b wStream. The stream must be large
 	 * enough to hold the data.
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 * \since version 3.10.0
 	 */
-	static INLINE void Stream_Write_INT64(wStream* _s, INT64 _v)
+	static inline void Stream_Write_INT64(wStream* _s, INT64 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1136,11 +1168,11 @@ extern "C"
 	/** @brief writes a \b INT64 as \b big endian to a \b wStream. The stream must be large enough
 	 * to hold the data.
 	 *
-	 * \param _s The stream to write to, must not be \b NULL
+	 * \param _s The stream to write to, must not be \b nullptr
 	 * \param _v The value to write
 	 * \since version 3.10.0
 	 */
-	static INLINE void Stream_Write_INT64_BE(wStream* _s, INT64 _v)
+	static inline void Stream_Write_INT64_BE(wStream* _s, INT64 _v)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->pointer);
@@ -1150,7 +1182,7 @@ extern "C"
 		_s->pointer += 8;
 	}
 
-	static INLINE void Stream_Write(wStream* _s, const void* _b, size_t _n)
+	static inline void Stream_Write(wStream* _s, const void* _b, size_t _n)
 	{
 		if (_n > 0)
 		{
@@ -1162,41 +1194,41 @@ extern "C"
 		}
 	}
 
-	static INLINE void Stream_Seek_UINT8(wStream* _s)
+	static inline void Stream_Seek_UINT8(wStream* _s)
 	{
 		Stream_Seek(_s, sizeof(UINT8));
 	}
-	static INLINE void Stream_Seek_UINT16(wStream* _s)
+	static inline void Stream_Seek_UINT16(wStream* _s)
 	{
 		Stream_Seek(_s, sizeof(UINT16));
 	}
-	static INLINE void Stream_Seek_UINT32(wStream* _s)
+	static inline void Stream_Seek_UINT32(wStream* _s)
 	{
 		Stream_Seek(_s, sizeof(UINT32));
 	}
-	static INLINE void Stream_Seek_UINT64(wStream* _s)
+	static inline void Stream_Seek_UINT64(wStream* _s)
 	{
 		Stream_Seek(_s, sizeof(UINT64));
 	}
 
-	static INLINE void Stream_Rewind_UINT8(wStream* _s)
+	static inline void Stream_Rewind_UINT8(wStream* _s)
 	{
 		Stream_Rewind(_s, sizeof(UINT8));
 	}
-	static INLINE void Stream_Rewind_UINT16(wStream* _s)
+	static inline void Stream_Rewind_UINT16(wStream* _s)
 	{
 		Stream_Rewind(_s, sizeof(UINT16));
 	}
-	static INLINE void Stream_Rewind_UINT32(wStream* _s)
+	static inline void Stream_Rewind_UINT32(wStream* _s)
 	{
 		Stream_Rewind(_s, sizeof(UINT32));
 	}
-	static INLINE void Stream_Rewind_UINT64(wStream* _s)
+	static inline void Stream_Rewind_UINT64(wStream* _s)
 	{
 		Stream_Rewind(_s, sizeof(UINT64));
 	}
 
-	static INLINE void Stream_Fill(wStream* _s, int _v, size_t _n)
+	static inline void Stream_Fill(wStream* _s, int _v, size_t _n)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(Stream_GetRemainingCapacity(_s) >= (_n));
@@ -1204,12 +1236,33 @@ extern "C"
 		Stream_Seek(_s, _n);
 	}
 
-	static INLINE void Stream_Zero(wStream* _s, size_t _n)
+	static inline void Stream_Zero(wStream* _s, size_t _n)
 	{
 		Stream_Fill(_s, '\0', _n);
 	}
 
-	static INLINE void Stream_Copy(wStream* _src, wStream* _dst, size_t _n)
+#define Stream_SafeZero(s, size) Stream_SafeZeroEx(s, size, __FILE__, __LINE__, __func__)
+
+	/** @brief Writes '\0' to the stream but aborts if there is not enough capacity available.
+	 *
+	 *  Prefer to use the macro \ref Stream_SafeZero which already fills out the caller location.
+	 *
+	 *  @param s The stream to write to.
+	 *  @param size The number of bytes to write to the stream
+	 *  @param file The name of the file this is called from
+	 *  @param line The file line number this is called from
+	 *  @param fkt The function this is called from
+	 *
+	 *  @return \b TRUE if writing was successful, \b FALSE if there was an error with the stream
+	 * reallocation
+	 *
+	 *  @since version 3.31.0
+	 */
+	WINPR_ATTR_NODISCARD
+	WINPR_API BOOL Stream_SafeZeroEx(wStream* s, size_t size, const char* file, size_t line,
+	                                 const char* fkt);
+
+	static inline void Stream_Copy(wStream* _src, wStream* _dst, size_t _n)
 	{
 		WINPR_ASSERT(_src);
 		WINPR_ASSERT(_dst);
@@ -1227,7 +1280,7 @@ extern "C"
  */
 #define Stream_BufferAs(s, type) WINPR_STREAM_CAST(type*, Stream_Buffer(s))
 
-	static INLINE BYTE* Stream_Buffer(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline BYTE* Stream_Buffer(wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->buffer;
@@ -1238,7 +1291,7 @@ extern "C"
  *  @since version 3.9.0
  */
 #define Stream_ConstBufferAs(s, type) WINPR_STREAM_CAST(type*, Stream_ConstBuffer(s))
-	static INLINE const BYTE* Stream_ConstBuffer(const wStream* _s)
+	WINPR_ATTR_NODISCARD static inline const BYTE* Stream_ConstBuffer(const wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->buffer;
@@ -1254,13 +1307,13 @@ extern "C"
 
 #define Stream_PointerAs(s, type) WINPR_STREAM_CAST(type*, Stream_Pointer(s))
 
-	static INLINE void* Stream_Pointer(wStream* _s)
+	WINPR_ATTR_NODISCARD static inline void* Stream_Pointer(wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->pointer;
 	}
 
-	static INLINE const void* Stream_ConstPointer(const wStream* _s)
+	WINPR_ATTR_NODISCARD static inline const void* Stream_ConstPointer(const wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->pointer;
@@ -1275,24 +1328,29 @@ extern "C"
 #define Stream_GetPointerAs(_s, _p) _p = Stream_PointerAs(_s, __typeof(_p))
 
 #if defined(WITH_WINPR_DEPRECATED)
-	WINPR_API WINPR_DEPRECATED_VAR("Use Stream_SetPosition instead",
-	                               BOOL Stream_SetPointer(wStream* _s, BYTE* _p));
-	WINPR_API WINPR_DEPRECATED_VAR("Use Stream_New(buffer, capacity) instead",
-	                               BOOL Stream_SetBuffer(wStream* _s, BYTE* _b));
-	WINPR_API WINPR_DEPRECATED_VAR("Use Stream_New(buffer, capacity) instead",
-	                               void Stream_SetCapacity(wStream* _s, size_t capacity));
+	WINPR_DEPRECATED_VAR("Use Stream_SetPosition instead",
+	                     WINPR_ATTR_NODISCARD WINPR_API BOOL Stream_SetPointer(wStream* _s,
+	                                                                           BYTE* _p));
+
+	WINPR_DEPRECATED_VAR("Use Stream_New(buffer, capacity) instead",
+	                     WINPR_ATTR_NODISCARD WINPR_API BOOL Stream_SetBuffer(wStream* _s,
+	                                                                          BYTE* _b));
+
+	WINPR_DEPRECATED_VAR("Use Stream_New(buffer, capacity) instead",
+	                     WINPR_API void Stream_SetCapacity(wStream* _s, size_t capacity));
 #endif
 
-	static INLINE size_t Stream_Length(const wStream* _s)
+	WINPR_ATTR_NODISCARD static inline size_t Stream_Length(const wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->length;
 	}
 
 #define Stream_GetLength(_s, _l) _l = Stream_Length(_s)
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_SetLength(wStream* _s, size_t _l);
 
-	static INLINE size_t Stream_Capacity(const wStream* _s)
+	WINPR_ATTR_NODISCARD static inline size_t Stream_Capacity(const wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		return _s->capacity;
@@ -1300,28 +1358,47 @@ extern "C"
 
 #define Stream_GetCapacity(_s, _c) _c = Stream_Capacity(_s);
 
-	static INLINE size_t Stream_GetPosition(const wStream* _s)
+	WINPR_ATTR_NODISCARD static inline size_t Stream_GetPosition(const wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		WINPR_ASSERT(_s->buffer <= _s->pointer);
-		return WINPR_STREAM_CAST(size_t, (_s->pointer - _s->buffer));
+		return WINPR_ASSERTING_INT_CAST(size_t, (_s->pointer - _s->buffer));
 	}
 
+	/** @brief helper to reset stream read/write position to beginning of stream.
+	 *
+	 * Same as \ref Stream_SetPosition(s, 0) but does not need bounds checks.
+	 *
+	 * @param _s A stream to reset the position on. Must not be \b nullptr
+	 *
+	 * @since version 3.24.0
+	 */
+	static inline void Stream_ResetPosition(wStream* _s)
+	{
+		WINPR_ASSERT(_s);
+		_s->pointer = _s->buffer;
+	}
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_SetPosition(wStream* _s, size_t _p);
 
 	WINPR_API void Stream_SealLength(wStream* _s);
 
-	static INLINE void Stream_Clear(wStream* _s)
+	static inline void Stream_Clear(wStream* _s)
 	{
 		WINPR_ASSERT(_s);
 		memset(_s->buffer, 0, _s->capacity);
 	}
 
 #define Stream_SafeSeek(s, size) Stream_SafeSeekEx(s, size, __FILE__, __LINE__, __func__)
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_SafeSeekEx(wStream* s, size_t size, const char* file, size_t line,
 	                                 const char* fkt);
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_Read_UTF16_String(wStream* s, WCHAR* dst, size_t charLength);
+
+	WINPR_ATTR_NODISCARD
 	WINPR_API BOOL Stream_Write_UTF16_String(wStream* s, const WCHAR* src, size_t charLength);
 
 	/** \brief Reads a WCHAR string from a stream and converts it to UTF-8 and returns a newly
@@ -1329,10 +1406,11 @@ extern "C"
 	 *
 	 *  \param s The stream to read data from
 	 *  \param wcharLength The number of WCHAR characters to read (NOT the size in bytes!)
-	 *  \param pUtfCharLength Ignored if \b NULL, otherwise will be set to the number of
+	 *  \param pUtfCharLength Ignored if \b nullptr, otherwise will be set to the number of
 	 *         characters in the resulting UTF-8 string
-	 *  \return A '\0' terminated UTF-8 encoded string or NULL for any failure.
+	 *  \return A '\0' terminated UTF-8 encoded string or nullptr for any failure.
 	 */
+	WINPR_ATTR_MALLOC(free, 1)
 	WINPR_API char* Stream_Read_UTF16_String_As_UTF8(wStream* s, size_t wcharLength,
 	                                                 size_t* pUtfCharLength);
 
@@ -1345,6 +1423,7 @@ extern "C"
 	 *  \param utfBufferCharLength The size of the result buffer
 	 *  \return The char length (strlen) of the result string or -1 for failure
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API SSIZE_T Stream_Read_UTF16_String_As_UTF8_Buffer(wStream* s, size_t wcharLength,
 	                                                          char* utfBuffer,
 	                                                          size_t utfBufferCharLength);
@@ -1352,14 +1431,18 @@ extern "C"
 	/** \brief Writes a UTF-8 string UTF16 encoded to the stream. If the UTF-8
 	 *  string is short, the remaining characters are filled up with '\0'
 	 *
+	 *  \warning This function does not ensure '\0' termination in the resulting WCHAR string.
+	 *
 	 *  \param s The stream to write to
 	 *  \param wcharLength the length (in WCHAR characters) to write
 	 *  \param src The source data buffer with the UTF-8 data
 	 *  \param length The length in bytes of the UTF-8 buffer
 	 *  \param fill If \b TRUE fill the unused parts of the wcharLength with 0
 	 *
-	 *  \b return number of used characters for success, /b -1 for failure
+	 *  \return number of used characters for success, /b -1 for failure
+	 *  \since version 3.0.0
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API SSIZE_T Stream_Write_UTF16_String_From_UTF8(wStream* s, size_t wcharLength,
 	                                                      const char* src, size_t length,
 	                                                      BOOL fill);
@@ -1368,28 +1451,44 @@ extern "C"
 
 	WINPR_API void StreamPool_Return(wStreamPool* pool, wStream* s);
 
+	/** @brief increment reference count of stream
+	 *
+	 *  @param s The stream to reference
+	 *  @bug versions < 3.13.0 did only handle streams returned by StreamPool_Take
+	 */
 	WINPR_API void Stream_AddRef(wStream* s);
+
+	/** @brief Release a reference to a stream.
+	 *  If the reference count reaches \b 0 it is returned to the StreamPool it was taken from or \b
+	 * Stream_Free is called.
+	 *
+	 *  @param s The stream to release
+	 *  @bug versions < 3.13.0 did only handle streams returned by StreamPool_Take
+	 */
 	WINPR_API void Stream_Release(wStream* s);
 
 	WINPR_ATTR_MALLOC(Stream_Release, 1)
+	WINPR_ATTR_NODISCARD
 	WINPR_API wStream* StreamPool_Take(wStreamPool* pool, size_t size);
 
+	WINPR_ATTR_NODISCARD
 	WINPR_API wStream* StreamPool_Find(wStreamPool* pool, const BYTE* ptr);
 
 	/** Return the number of streams still not returned to the pool
 	 *
-	 *  @param pool The pool to query, must not be \b NULL
+	 *  @param pool The pool to query, must not be \b nullptr
 	 *
 	 *  @return the number of streams still in use
 	 *
 	 *  @since version 3.10.0
 	 */
+	WINPR_ATTR_NODISCARD
 	WINPR_API size_t StreamPool_UsedCount(wStreamPool* pool);
 
 	/** Wait up to \b timeoutMS milliseconds for streams to be returned to the pool.
 	 *  Use \b INFINITE for an infinite timeout
 	 *
-	 *  @param pool The pool to query, must not be \b NULL
+	 *  @param pool The pool to query, must not be \b nullptr
 	 *  @param timeoutMS Milliseconds to wait at most, use \b INFINITE for no timeout.
 	 *
 	 *  @return \b TRUE in case all streams were returned, \b FALSE otherwise.

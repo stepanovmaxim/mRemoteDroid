@@ -41,6 +41,12 @@ interface NodeDao {
     @Query("UPDATE nodes SET expanded = :expanded WHERE id = :id")
     suspend fun setExpanded(id: String, expanded: Boolean)
 
+    @Query("UPDATE nodes SET parentId = :parentId WHERE id = :id")
+    suspend fun setParent(id: String, parentId: String?)
+
+    @Query("DELETE FROM nodes")
+    suspend fun deleteAll()
+
     @Query("UPDATE nodes SET credentialId = :credentialId WHERE id = :id")
     suspend fun setCredential(id: String, credentialId: String?)
 
